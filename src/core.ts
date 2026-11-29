@@ -4,6 +4,7 @@ export const STATUSES: Record<number, string> = {
 export interface Book {
   id: number; title: string; slug: string; authors: string[];
   status: number; rating: number | null; starred: boolean;
+  dateAdded: string | null;
   started: string | null; finished: string | null; progressPages: number | null;
   catalog: BookCatalog;
 }
@@ -25,7 +26,7 @@ export const DEFAULT_FIELDS: Fields = {
 };
 const RESERVED_PROPERTIES = new Set([
   'constructor', 'prototype', '__proto__', 'nextcloud_note_id',
-  'hardcover_title', 'hardcover_authors', 'hardcover_started', 'hardcover_finished',
+  'hardcover_title', 'hardcover_authors', 'hardcover_date_added', 'hardcover_started', 'hardcover_finished',
   'hardcover_progress_pages', 'hardcover_subtitle', 'hardcover_description',
   'hardcover_pages', 'hardcover_release_date', 'hardcover_release_year',
   'hardcover_cover_url', 'hardcover_genres'
@@ -60,6 +61,7 @@ export function bookProperties(book: Book, fields: Fields): Frontmatter {
     [fields.status]: STATUSES[book.status] ?? `status-${book.status}`,
     [fields.rating]: book.rating, [fields.starred]: book.starred,
     hardcover_title: book.title, hardcover_authors: book.authors,
+    hardcover_date_added: book.dateAdded,
     hardcover_started: book.started, hardcover_finished: book.finished,
     hardcover_progress_pages: book.progressPages,
     hardcover_subtitle: catalog.subtitle,

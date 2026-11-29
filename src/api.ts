@@ -101,7 +101,7 @@ export class HardcoverClient {
     for (let page = 0; page < 1000; page++) {
       const data = await this.query(`query Library($user: Int!, $after: Int!) {
         user_books(where: {user_id: {_eq: $user}, id: {_gt: $after}}, order_by: {id: asc}, limit: 100) {
-          id book_id status_id rating starred first_started_reading_date last_read_date
+          id book_id status_id rating starred date_added first_started_reading_date last_read_date
           user_book_reads(order_by: {id: desc}, limit: 1) { progress_pages }
         }
       }`, { user: userId, after });
@@ -125,6 +125,7 @@ export class HardcoverClient {
           catalog: bookCatalog(book),
           authors: [...new Set(array(book.contributions).map(c => string(record(record(c).author).name)))],
           status: integer(row.status_id), rating: numberOrNull(row.rating, 5), starred: row.starred,
+          dateAdded: date(row.date_added ?? null),
           started: date(row.first_started_reading_date), finished: date(row.last_read_date),
           progressPages: reads.length ? numberOrNull(record(reads[0]).progress_pages, Number.MAX_SAFE_INTEGER) : null
         });

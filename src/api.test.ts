@@ -4,7 +4,7 @@ import { HardcoverClient, NextcloudClient, nextcloudBase } from './api.ts';
 import type { Http } from './api.ts';
 import { DEFAULT_FIELDS, bookProperties, planSync } from './core.ts';
 
-const row = { id: 10, book_id: 20, status_id: 3, rating: '4.5', starred: true, first_started_reading_date: null, last_read_date: '2026-11-20', user_book_reads: [{ progress_pages: 100 }] };
+const row = { id: 10, book_id: 20, status_id: 3, rating: '4.5', starred: true, date_added: '2026-10-01', first_started_reading_date: null, last_read_date: '2026-11-20', user_book_reads: [{ progress_pages: 100 }] };
 const catalog = { id: 20, title: 'Physical or digital', slug: 'physical-or-digital', contributions: [{ author: { name: 'Example' } }] };
 
 test('library uses authenticated user scoping, keyset pagination, and keeps fetching short pages', async () => {
@@ -18,6 +18,8 @@ test('library uses authenticated user scoping, keyset pagination, and keeps fetc
   assert.equal(result.userId, 7); assert.equal(result.books[0].rating, 4.5);
   assert.equal(requests[1].variables.user, 7); assert.equal(requests[3].variables.after, 10);
   assert.match(requests[1].query, /user_id: \{_eq: \$user\}/);
+  assert.match(requests[1].query, /\bdate_added\b/);
+  assert.equal(result.books[0].dateAdded, '2026-10-01');
 });
 test('partial GraphQL data and HTTP authentication failures are never accepted as a library', async () => {
   for (const response of [{ status: 200, json: { data: { me: [{ id: 7 }] }, errors: [{ message: 'partial' }] } }, { status: 401, json: {} }, { status: 429, json: {} }]) {
@@ -43,7 +45,7 @@ test('catalog metadata updates linked notes and genres use only Hardcover’s Ge
     }
   };
   const responses = [
-    { me: [{ id: 7 }] }, { user_books: [row, { ...row, id: 11, book_id: 21 }] },
+    { me: [{ id: 7 }] }, { user_books: [row, { ...row, id: 11, book_id: 21, date_added: null }] },
     { books: [enriched, { ...catalog, id: 21, slug: 'other', cached_image: { url: 'javascript:alert(1)' }, cached_tags: {} }] },
     { user_books: [] }
   ];
@@ -58,7 +60,9 @@ test('catalog metadata updates linked notes and genres use only Hardcover’s Ge
   assert.equal(properties.hardcover_subtitle, 'A subtitle');
   assert.equal(properties.hardcover_release_date, '2024-03-04');
   assert.equal(properties.hardcover_release_year, 2024);
+  assert.equal(properties.hardcover_date_added, '2026-10-01');
   const missing = bookProperties(books[1], DEFAULT_FIELDS);
+  assert.equal(missing.hardcover_date_added, null);
   assert.equal(missing.hardcover_cover_url, null);
   assert.deepEqual(missing.hardcover_genres, []);
 

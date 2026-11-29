@@ -43,6 +43,8 @@ The book ID stays in YAML so sync can match the note after a move or rename. The
 
 Under **Hardcover Sync → Book metadata**, choose **YAML**, **Note body**, **YAML and note body**, or **Placeholder only** for each optional catalog or reading field. YAML keeps the original property names by default. Enter a name such as `pages`, `authors`, or `title` to use an existing vault convention. A name you select is then managed by Hardcover Sync.
 
+**Date added to library** (`hardcover_date_added`) is Hardcover’s library entry date. It records when you saved a book if you originally added it as **Want to Read**, and stays available after you start or finish it. To place it in a Templater note body, use `<% book.field("hardcover_date_added") %>` on its own line. The raw value is `book.dateAdded`.
+
 For example, put cover, genres, and description in the body and store page count as `pages` in YAML. To keep only the ID and your personal properties in YAML, choose **Note body** or **Placeholder only** for every optional field. Use **Preview reading note changes** before applying a new layout to existing notes. Sync removes the prior managed properties when you move, rename, or omit them.
 
 Body fields refresh together in a **Hardcover book info** section, with the cover rendered as an external Markdown image. Add the following standalone line in a Markdown or Templater template, or in an existing note, to choose the section's position. With no marker in an existing note, sync appends the section. Add personal writing outside the section's start and end comments.

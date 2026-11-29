@@ -97,29 +97,35 @@ test('individual body placeholders refresh in place without copying fields to YA
   const layout = resolveLayout({
     hardcover_cover_url: { placement: 'off' },
     hardcover_description: { placement: 'off' },
+    hardcover_date_added: { placement: 'off' },
     hardcover_genres: { placement: 'body' }
   }, DEFAULT_FIELDS);
   const source = [
     '<!-- hardcover-sync:field hardcover_cover_url -->', '', '## My notes', 'My own writing.', '',
     '## About the book', '<!-- hardcover-sync:field hardcover_description -->', '',
-    '<!-- hardcover-sync:field hardcover_genres -->', '', 'Final paragraph.'
+    '<!-- hardcover-sync:field hardcover_genres -->', '',
+    '<!-- hardcover-sync:field hardcover_date_added -->', '', 'Final paragraph.'
   ].join('\n');
   const output = bookOutput(book, DEFAULT_FIELDS, layout);
-  for (const key of ['hardcover_cover_url', 'hardcover_description', 'hardcover_genres']) {
+  for (const key of ['hardcover_cover_url', 'hardcover_description', 'hardcover_date_added', 'hardcover_genres']) {
     assert.ok(!Object.hasOwn(output.properties, key));
   }
   const first = renderBookBody(source, output);
   assert.match(first, /!\[Book cover\].+\n<!--[\s\S]*## My notes\nMy own writing\./);
   assert.match(first, /Fantasy, Mystery/);
+  assert.match(first, /\n2026\\-10\\-20\n/);
   assert.equal(first.match(/Fantasy, Mystery/g)?.length, 1);
   assert.ok(!first.includes('## Hardcover book info'));
   assert.equal(renderBookBody(first, output), first);
   const updated = bookOutput({
-    ...book, catalog: { ...book.catalog, coverUrl: null, description: 'A new description', genres: ['Fiction'] }
+    ...book, dateAdded: '2026-10-21',
+    catalog: { ...book.catalog, coverUrl: null, description: 'A new description', genres: ['Fiction'] }
   }, DEFAULT_FIELDS, layout);
   const second = renderBookBody(first, updated);
   assert.ok(!second.includes('cover.jpg'));
   assert.match(second, /## About the book[\s\S]+A new description[\s\S]+Fiction[\s\S]+Final paragraph\.$/);
+  assert.match(second, /\n2026\\-10\\-21\n/);
+  assert.doesNotMatch(second, /\n2026\\-10\\-20\n/);
   assert.ok(!second.includes('Fantasy'));
   const broken = second.replace('<!-- hardcover-sync:field:end hardcover_description -->', '');
   assert.throws(() => renderBookBody(broken, updated), /Repair the Hardcover field markers/);

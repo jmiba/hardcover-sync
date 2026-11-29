@@ -15,6 +15,7 @@ export const BOOK_FIELDS = {
   hardcover_status: 'Reading status',
   hardcover_rating: 'Rating',
   hardcover_starred: 'Starred',
+  hardcover_date_added: 'Date added to library',
   hardcover_started: 'Date started',
   hardcover_finished: 'Date finished',
   hardcover_progress_pages: 'Progress in pages'

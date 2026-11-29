@@ -46,6 +46,8 @@ The record is available independently of YAML placement. The context is scoped t
 
 The catalog query supplies subtitle, description, page count, publication date and year, the HTTPS cover URL and the names in Hardcover's Genre category. The metadata layout applies these independently of personal tags.
 
+The library query supplies `date_added` independently of current reading status. It represents when the book entered the library, including saves made as Want to Read.
+
 Queries are scoped to the authenticated user, paced to avoid request bursts, and rejected on HTTP or GraphQL errors, invalid values, or incomplete catalogue data. The plugin uses a personal development token selected from Obsidian's secret store.
 
 ## Highlights
