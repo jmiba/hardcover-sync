@@ -8,6 +8,8 @@ Hardcover integrates reading records from every format, including physical books
 
 Duplicate identities, contradictory identifiers, and occupied destinations produce conflicts. Existing paused, unfinished, or ignored books are updated without creating new notes for those states. Missing remote books never delete local notes.
 
+[[src/book-template.ts#scanBookNote]] skips invalid YAML and reports the note path during manual sync and preview. The skipped path still counts as occupied. A Hardcover ID or URL in the skipped YAML can also prevent a duplicate note from being created.
+
 The sync changes managed YAML and marked body sections. Personal prose outside those sections, unrelated properties, filenames, and folder placement remain under the user's control. Numeric ratings and the separate starred flag are distinct.
 
 ## Metadata layout

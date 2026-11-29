@@ -18,7 +18,7 @@ export interface BookCatalog {
   genres: string[];
 }
 export type Frontmatter = Record<string, unknown>;
-export interface Note { path: string; frontmatter: Frontmatter; body?: string }
+export interface Note { path: string; frontmatter: Frontmatter; body?: string; invalidFrontmatter?: string }
 export interface Fields { id: string; url: string; status: string; rating: string; starred: string }
 export const DEFAULT_FIELDS: Fields = {
   id: 'hardcover_id', url: 'hardcover_url', status: 'hardcover_status',
@@ -90,6 +90,7 @@ export function planSync(books: Book[], notes: Note[], folder: string, fields = 
   validateFields(fields); folder = vaultPath(folder);
   const paths = new Set(notes.map(n => n.path.toLocaleLowerCase()));
   const urlKeys = new Set([fields.url, currentUrlKey]);
+  const invalid = notes.filter(note => note.invalidFrontmatter !== undefined);
   return books.map(book => {
     const matches = notes.filter(n => identity(n.frontmatter[fields.id]) === book.id ||
       [...urlKeys].some(key => canonicalUrl(n.frontmatter[key]) === bookUrl(book)));
@@ -105,6 +106,15 @@ export function planSync(books: Book[], notes: Note[], folder: string, fields = 
     }
     if (![1, 2, 3].includes(book.status)) return { kind: 'unchanged', book, path: '' };
     if (paths.has(path.toLocaleLowerCase())) return { kind: 'conflict', book, path, reason: 'The destination already exists without a matching book identity.' };
+    if (invalid.length) {
+      const id = new RegExp('\\b' + book.id + '\\b');
+      const urlPart = 'hardcover.app/books/' + encodeURIComponent(book.slug);
+      const possibleMatch = invalid.find(note => {
+        const yaml = note.invalidFrontmatter ?? '';
+        return yaml.includes(urlPart) || (yaml.includes(fields.id) && id.test(yaml));
+      });
+      if (possibleMatch) return { kind: 'conflict', book, path: possibleMatch.path, reason: 'Fix the invalid YAML before creating a note for this book.' };
+    }
     paths.add(path.toLocaleLowerCase());
     return { kind: 'create', book, path };
   });

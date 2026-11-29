@@ -1,6 +1,6 @@
 import { type App, TFile, getFrontMatterInfo, parseYaml, stringifyYaml } from 'obsidian';
 import { vaultPath } from './core.ts';
-import type { Book, Frontmatter } from './core.ts';
+import type { Book, Frontmatter, Note } from './core.ts';
 import { sameProperties } from './core.ts';
 import { renderBookBody } from './book-layout.ts';
 import type { BookOutput } from './book-layout.ts';
@@ -20,11 +20,24 @@ interface TemplaterPlugin {
 
 export function frontmatter(text: string): Frontmatter {
   const info = getFrontMatterInfo(text);
-  if (!info.exists) return {};
-  const parsed: unknown = parseYaml(info.frontmatter);
+  return info.exists ? parseFrontmatter(info.frontmatter) : {};
+}
+
+function parseFrontmatter(yaml: string): Frontmatter {
+  const parsed: unknown = parseYaml(yaml);
   if (parsed == null) return {};
   if (typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Frontmatter must be a YAML mapping.');
   return parsed as Frontmatter;
+}
+
+export function scanBookNote(path: string, text: string): Note {
+  const info = getFrontMatterInfo(text);
+  if (!info.exists) return { path, frontmatter: {}, body: text };
+  try {
+    return { path, frontmatter: parseFrontmatter(info.frontmatter), body: text.slice(info.contentStart) };
+  } catch {
+    return { path, frontmatter: {}, invalidFrontmatter: info.frontmatter };
+  }
 }
 
 function getTemplater(app: App): TemplaterPlugin | undefined {

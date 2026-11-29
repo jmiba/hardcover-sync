@@ -10,7 +10,7 @@ import {
 } from './core.ts';
 import type { Fields, Frontmatter, GoodreadsJob, Note } from './core.ts';
 import { DEMO_BOOKS } from './demo.ts';
-import { bookNoteBody, frontmatter, prepareBookTemplate, renderBookNote } from './book-template.ts';
+import { frontmatter, prepareBookTemplate, renderBookNote, scanBookNote } from './book-template.ts';
 import type { TemplateEngine } from './book-template.ts';
 import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, legacyProperty, planBookLayout, resolveLayout, writesYaml } from './book-layout.ts';
 import type { BookField, LayoutSettings, ManagedKeys, Placement } from './book-layout.ts';
@@ -52,6 +52,10 @@ class CloudNotePicker extends SuggestModal<{ id: number; title: string }> {
   getSuggestions(query: string) { return this.notes.filter(n => n.title.toLocaleLowerCase().includes(query.toLocaleLowerCase())); }
   renderSuggestion(note: { id: number; title: string }, el: HTMLElement): void { el.setText(`${note.title} (${note.id})`); }
   onChooseSuggestion(note: { id: number }): void { this.choose(note.id); }
+}
+
+function invalidYamlReports(notes: Note[]): string[] {
+  return notes.filter(note => note.invalidFrontmatter !== undefined).map(note => 'Skipped invalid YAML: ' + note.path);
 }
 
 // @lat: [[sync#Plugin lifecycle]]
@@ -103,7 +107,7 @@ export default class HardcoverSync extends Plugin {
       this.assertRunning();
       if (file.path === templatePath) continue;
       const text = await this.app.vault.read(file);
-      result.push({ path: file.path, frontmatter: frontmatter(text), body: bookNoteBody(text) });
+      result.push(scanBookNote(file.path, text));
     }
     return result;
   }
@@ -132,6 +136,7 @@ export default class HardcoverSync extends Plugin {
         throw new Error('This plugin is bound to another Hardcover account. Use a separate vault for a different account.');
       const templatePath = settings.templatePath ? vaultPath(settings.templatePath) : '';
       const notes = await this.notes(templatePath);
+      const skipped = invalidYamlReports(notes);
       const before = new Map(notes.map(note => [note.path, note]));
       const namespace = settings.demo ? 'demo' : String(library.userId);
       const managed = this.state.managedKeys[namespace] ?? {};
@@ -148,6 +153,7 @@ export default class HardcoverSync extends Plugin {
       if (preview) {
         new ReportModal(this.app, settings.demo ? 'Demo sync preview' : 'Sync preview', [
           ...actions.filter(a => a.kind !== 'unchanged').map(a => `${a.kind}: ${a.path} — ${a.reason ?? a.book.title}`),
+          ...skipped,
           `Refresh reading lists: ${dashboardPath}`, 'Preview only: no notes, highlights, or Goodreads queue were changed.'
         ]).open(); this.status.setText('Hardcover: preview ready'); return;
       }
@@ -207,10 +213,13 @@ export default class HardcoverSync extends Plugin {
         await this.save();
       }
       const conflicts = actions.filter(a => a.kind === 'conflict');
-      if (conflicts.length) new ReportModal(this.app, 'Book note conflicts', conflicts.map(a => `${a.path}: ${a.reason}`)).open();
-      this.status.setText(`Hardcover: ${created} new, ${updated} updated${conflicts.length ? `, ${conflicts.length} conflicts` : ''}`);
-      if (!silent) new Notice(`${settings.demo ? 'Demo' : 'Hardcover'}: ${created} created, ${updated} updated, ${conflicts.length} conflicts.`);
-      if (settings.nextcloudEnabled && !settings.demo) await this.importHighlightsInternal();
+      if (conflicts.length || (!silent && skipped.length)) new ReportModal(this.app, 'Sync issues', [
+        ...conflicts.map(a => `${a.path}: ${a.reason}`), ...skipped
+      ]).open();
+      const skippedCount = skipped.length ? `, ${skipped.length} with invalid YAML` : '';
+      this.status.setText(`Hardcover: ${created} new, ${updated} updated${conflicts.length ? `, ${conflicts.length} conflicts` : ''}${skippedCount}`);
+      if (!silent) new Notice(`${settings.demo ? 'Demo' : 'Hardcover'}: ${created} created, ${updated} updated, ${conflicts.length} conflicts${skippedCount}.`);
+      if (settings.nextcloudEnabled && !settings.demo) await this.importHighlightsInternal(false);
     } catch (error) { this.fail(error); }
     finally { this.busy = false; }
   }
@@ -230,10 +239,11 @@ export default class HardcoverSync extends Plugin {
     try { await this.importHighlightsInternal(); } catch (error) { this.fail(error); }
     finally { this.busy = false; }
   }
-  private async importHighlightsInternal(): Promise<void> {
+  private async importHighlightsInternal(reportInvalidYaml = true): Promise<void> {
     if (this.config.demo) throw new Error('Demo mode does not contact Nextcloud.');
     const templatePath = this.config.templatePath ? vaultPath(this.config.templatePath) : '';
-    const cloud = this.cloud(), notes = await this.notes(templatePath), issues: string[] = [];
+    const cloud = this.cloud(), notes = await this.notes(templatePath);
+    const issues = reportInvalidYaml ? invalidYamlReports(notes) : [];
     const linked = notes.filter(n => n.frontmatter.nextcloud_note_id !== undefined);
     let count = 0;
     for (const note of linked) {

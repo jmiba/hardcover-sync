@@ -186,6 +186,25 @@ test('IDs find moved notes; authoritative properties update without replacing pe
   assert.equal(result.personal, 'retain'); assert.equal(result.hardcover_status, 'read');
   assert.equal(planSync(DEMO_BOOKS, [{ path: note.path, frontmatter: result }], 'Books')[0].kind, 'unchanged');
 });
+
+test('invalid YAML allows unrelated book sync and protects occupied paths and possible matches', () => {
+  const [read, reading, wanted] = DEMO_BOOKS;
+  const broken = { path: 'Archive/Clipping.md', frontmatter: {}, invalidFrontmatter: 'Title: "A clipped article' };
+  const linked = { path: 'Elsewhere/A book.md', frontmatter: { hardcover_id: read.id } };
+  const actions = planSync(DEMO_BOOKS, [broken, linked], 'Books');
+  assert.deepEqual(actions.map(action => action.kind), ['update', 'create', 'create']);
+  const [, , wantedAction] = actions;
+  const occupied = { ...broken, path: wantedAction.path };
+  const moved = { ...broken, invalidFrontmatter: broken.invalidFrontmatter + '\nhardcover_id: ' + reading.id };
+  const byUrl = { ...broken, invalidFrontmatter: broken.invalidFrontmatter + '\nsource: https://hardcover.app/books/' + reading.slug };
+  for (const possibleMatch of [moved, byUrl]) {
+    const [, readingConflict, wantedConflict] = planSync(DEMO_BOOKS, [linked, occupied, possibleMatch], 'Books');
+    assert.equal(readingConflict.kind, 'conflict');
+    assert.equal(readingConflict.path, possibleMatch.path);
+    assert.equal(wantedConflict.kind, 'conflict');
+    assert.equal(wantedConflict.path, occupied.path);
+  }
+});
 test('URL-only notes match canonical Hardcover URLs; hostile hosts do not', () => {
   const book = DEMO_BOOKS[0];
   assert.equal(planSync([book], [{ path: 'book.md', frontmatter: { hardcover_url: `https://hardcover.app/books/${book.slug}/?tracking=1` } }], 'Books')[0].kind, 'update');
