@@ -1,0 +1,9 @@
+.codex
+node_modules/
+main.js
+main.js.map
+dist/
+.dev-vault/
+.lat-build/
+.DS_Store
+.env*

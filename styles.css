@@ -1,0 +1,3 @@
+.hardcover-sync-preview { max-height: 60vh; overflow: auto; }
+.hardcover-sync-preview li { margin-bottom: 0.4em; }
+.markdown-source-view.is-live-preview .cm-line.hardcover-sync-marker-line { display: none; }
