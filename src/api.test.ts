@@ -7,12 +7,13 @@ import { DEFAULT_FIELDS, bookProperties, planSync } from './core.ts';
 const row = { id: 10, book_id: 20, status_id: 3, rating: '4.5', starred: true, date_added: '2026-10-01', first_started_reading_date: null, last_read_date: '2026-11-20', user_book_reads: [{ progress_pages: 100 }] };
 const catalog = { id: 20, title: 'Physical or digital', slug: 'physical-or-digital', contributions: [{ author: { name: 'Example' } }] };
 
-test('library uses authenticated user scoping, keyset pagination, and keeps fetching short pages', async () => {
+void test('library uses authenticated user scoping, keyset pagination, and keeps fetching short pages', async () => {
   const requests: { query: string; variables: Record<string, unknown> }[] = [];
   const responses = [{ me: [{ id: 7 }] }, { user_books: [row] }, { books: [catalog] }, { user_books: [] }];
   const http: Http = async request => {
     assert.equal(request.headers.Authorization, 'Bearer token');
-    requests.push(JSON.parse(request.body!)); return { status: 200, json: { data: responses.shift() } };
+    requests.push(JSON.parse(request.body!) as (typeof requests)[number]);
+    return { status: 200, json: { data: responses.shift() } };
   };
   const result = await new HardcoverClient(http, 'Bearer token', async () => {}).library();
   assert.equal(result.userId, 7); assert.equal(result.books[0].rating, 4.5);
@@ -21,16 +22,16 @@ test('library uses authenticated user scoping, keyset pagination, and keeps fetc
   assert.match(requests[1].query, /\bdate_added\b/);
   assert.equal(result.books[0].dateAdded, '2026-10-01');
 });
-test('partial GraphQL data and HTTP authentication failures are never accepted as a library', async () => {
+void test('partial GraphQL data and HTTP authentication failures are never accepted as a library', async () => {
   for (const response of [{ status: 200, json: { data: { me: [{ id: 7 }] }, errors: [{ message: 'partial' }] } }, { status: 401, json: {} }, { status: 429, json: {} }]) {
     await assert.rejects(new HardcoverClient(async () => response, 'token', async () => {}).library());
   }
 });
-test('missing book metadata rejects the entire snapshot before note planning', async () => {
+void test('missing book metadata rejects the entire snapshot before note planning', async () => {
   const responses = [{ me: [{ id: 7 }] }, { user_books: [row] }, { books: [] }];
   await assert.rejects(new HardcoverClient(async () => ({ status: 200, json: { data: responses.shift() } }), 'token', async () => {}).library(), /missing book metadata/);
 });
-test('catalog metadata updates linked notes and genres use only Hardcover’s Genre category', async () => {
+void test('catalog metadata updates linked notes and genres use only Hardcover’s Genre category', async () => {
   const enriched = {
     ...catalog,
     subtitle: 'A subtitle',
@@ -75,11 +76,11 @@ test('catalog metadata updates linked notes and genres use only Hardcover’s Ge
   assert.equal(updated.frontmatter.description, 'My summary');
   assert.equal(planSync([books[0]], [updated], 'Books')[0].kind, 'unchanged');
 });
-test('Nextcloud preserves installation subpaths and rejects insecure or credential-bearing endpoints', () => {
+void test('Nextcloud preserves installation subpaths and rejects insecure or credential-bearing endpoints', () => {
   assert.equal(nextcloudBase('https://example.com/cloud/'), 'https://example.com/cloud/index.php/apps/notes/api/v1');
   for (const host of ['http://example.com', 'https://user:pass@example.com', 'https://example.com/?token=secret']) assert.throws(() => nextcloudBase(host));
 });
-test('Nextcloud validates remote note identity and content read errors', async () => {
+void test('Nextcloud validates remote note identity and content read errors', async () => {
   const client = new NextcloudClient(async () => ({ status: 200, json: { id: 42, title: 'Export', content: '> highlight', error: false } }), 'https://example.com', 'Basic test');
   assert.equal((await client.note(42)).content, '> highlight');
   await assert.rejects(client.note(43));

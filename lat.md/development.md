@@ -12,6 +12,8 @@ Builds copy plugin artifacts into an existing owned dev vault. Watch mode suppor
 
 ## Validation
 
+The local check runs [[eslint.config.mjs|Obsidian's recommended ESLint rules]], the unit tests, the production build and Lat validation.
+
 [[src/core.test.ts]] covers note identity, conflict handling, cleared ratings, paused books, property and path validation, highlight replacement, and Goodreads outbox behaviour.
 
 [[src/api.test.ts]] covers account scoping, pagination, partial GraphQL failure, incomplete metadata, and Nextcloud endpoint and response validation. These tests use synthetic data; they do not verify a real Hardcover account, Nextcloud deployment, or Kindle.

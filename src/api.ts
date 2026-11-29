@@ -75,7 +75,7 @@ export class HardcoverClient {
   private readonly http: Http;
   private readonly token: string;
   private readonly pause: (ms: number) => Promise<void>;
-  constructor(http: Http, token: string, pause: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  constructor(http: Http, token: string, pause: (ms: number) => Promise<void> = ms => new Promise(resolve => window.setTimeout(resolve, ms))) {
     this.http = http; this.token = token; this.pause = pause;
   }
   private async query(query: string, variables: Record<string, unknown> = {}): Promise<Record<string, unknown>> {

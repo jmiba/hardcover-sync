@@ -9,7 +9,7 @@ import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, bookOutput, planBookLayout, renderB
 import type { BookField, LayoutSettings } from './book-layout.ts';
 import { TemplateBookContext } from './template-book.ts';
 
-test('Live Preview hides only standalone Hardcover markers and Source mode shows them again', () => {
+void test('Live Preview hides only standalone Hardcover markers and Source mode shows them again', () => {
   const toggle = StateEffect.define<boolean>();
   const livePreview = StateField.define<boolean>({
     create: () => true,
@@ -34,7 +34,7 @@ test('Live Preview hides only standalone Hardcover markers and Source mode shows
   assert.equal(source.update({ effects: toggle.of(true) }).state.field(hidden).size, 2);
 });
 
-test('Templater receives the current book only during creation of the matching note', async () => {
+void test('Templater receives the current book only during creation of the matching note', async () => {
   const book = DEMO_BOOKS[0];
   const context = new TemplateBookContext();
   const config = { template_file: { path: 'Templates/Book.md' }, target_file: { path: 'Books/New.md' } };
@@ -57,7 +57,7 @@ test('Templater receives the current book only during creation of the matching n
   assert.throws(() => context.get(config), /only while Hardcover Sync is creating/);
 });
 
-test('book metadata can move out of YAML and aliases can be renamed repeatedly', () => {
+void test('book metadata can move out of YAML and aliases can be renamed repeatedly', () => {
   const book = DEMO_BOOKS[0];
   const path = 'Existing.md';
   const body = 'My introduction\n\n' + BOOK_INFO_PLACEHOLDER + '\n\nMy ending\n';
@@ -89,7 +89,7 @@ test('book metadata can move out of YAML and aliases can be renamed repeatedly',
   assert.deepEqual(renamed.output.properties.writers, book.authors);
 });
 
-test('individual body placeholders refresh in place without copying fields to YAML or the shared section', () => {
+void test('individual body placeholders refresh in place without copying fields to YAML or the shared section', () => {
   const book = {
     ...DEMO_BOOKS[0],
     catalog: { ...DEMO_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg', description: null }
@@ -131,7 +131,7 @@ test('individual body placeholders refresh in place without copying fields to YA
   assert.throws(() => renderBookBody(broken, updated), /Repair the Hardcover field markers/);
 });
 
-test('field blocks remove their old padding and leave one Markdown paragraph break around nearby headings', () => {
+void test('field blocks remove their old padding and leave one Markdown paragraph break around nearby headings', () => {
   const output = bookOutput(DEMO_BOOKS[0], DEFAULT_FIELDS, []);
   const source = [
     '## Subtitle', '', '', '<!-- hardcover-sync:field:start hardcover_authors -->', '',
@@ -147,7 +147,7 @@ test('field blocks remove their old padding and leave one Markdown paragraph bre
   assert.equal(renderBookBody(formatted, output), formatted);
 });
 
-test('YAML and body placement adds a cover to existing notes and respects individual template placement', () => {
+void test('YAML and body placement adds a cover to existing notes and respects individual template placement', () => {
   const book = { ...DEMO_BOOKS[0], catalog: { ...DEMO_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
   const layout = resolveLayout({
     hardcover_cover_url: { placement: 'both', name: 'image' },
@@ -164,7 +164,7 @@ test('YAML and body placement adds a cover to existing notes and respects indivi
   assert.equal(fromTemplate.match(/cover\.jpg/g)?.length, 1);
 });
 
-test('metadata placement recognizes a renamed URL and rejects colliding names or damaged markers', () => {
+void test('metadata placement recognizes a renamed URL and rejects colliding names or damaged markers', () => {
   const book = DEMO_BOOKS[0];
   const note = { path: 'URL only.md', frontmatter: { source: `https://hardcover.app/books/${book.slug}` },
     body: '<!-- hardcover-sync:book-info:start -->\nMy writing' };
@@ -178,7 +178,7 @@ test('metadata placement recognizes a renamed URL and rejects colliding names or
   }, DEFAULT_FIELDS), /unique YAML property name/);
 });
 
-test('IDs find moved notes; authoritative properties update without replacing personal metadata', () => {
+void test('IDs find moved notes; authoritative properties update without replacing personal metadata', () => {
   const note = { path: 'Elsewhere/my title.md', frontmatter: { hardcover_id: String(DEMO_BOOKS[0].id), personal: 'retain' } };
   const plan = planSync(DEMO_BOOKS, [note], 'Books');
   assert.equal(plan[0].path, note.path); assert.equal(plan[0].kind, 'update');
@@ -187,8 +187,8 @@ test('IDs find moved notes; authoritative properties update without replacing pe
   assert.equal(planSync(DEMO_BOOKS, [{ path: note.path, frontmatter: result }], 'Books')[0].kind, 'unchanged');
 });
 
-test('invalid YAML allows unrelated book sync and protects occupied paths and possible matches', () => {
-  const [read, reading, wanted] = DEMO_BOOKS;
+void test('invalid YAML allows unrelated book sync and protects occupied paths and possible matches', () => {
+  const [read, reading] = DEMO_BOOKS;
   const broken = { path: 'Archive/Clipping.md', frontmatter: {}, invalidFrontmatter: 'Title: "A clipped article' };
   const linked = { path: 'Elsewhere/A book.md', frontmatter: { hardcover_id: read.id } };
   const actions = planSync(DEMO_BOOKS, [broken, linked], 'Books');
@@ -205,18 +205,18 @@ test('invalid YAML allows unrelated book sync and protects occupied paths and po
     assert.equal(wantedConflict.path, occupied.path);
   }
 });
-test('URL-only notes match canonical Hardcover URLs; hostile hosts do not', () => {
+void test('URL-only notes match canonical Hardcover URLs; hostile hosts do not', () => {
   const book = DEMO_BOOKS[0];
   assert.equal(planSync([book], [{ path: 'book.md', frontmatter: { hardcover_url: `https://hardcover.app/books/${book.slug}/?tracking=1` } }], 'Books')[0].kind, 'update');
   assert.equal(canonicalUrl(`https://hardcover.app.evil.test/books/${book.slug}`), undefined);
   assert.equal(canonicalUrl(`https://user:password@hardcover.app/books/${book.slug}`), undefined);
 });
-test('duplicate IDs and contradicting IDs/URLs are conflicts', () => {
+void test('duplicate IDs and contradicting IDs/URLs are conflicts', () => {
   const [a, b] = DEMO_BOOKS;
   assert.equal(planSync([a], [1, 2].map(i => ({ path: `${i}.md`, frontmatter: { hardcover_id: a.id } })), 'Books')[0].kind, 'conflict');
   assert.equal(planSync([a, b], [{ path: 'mixed.md', frontmatter: { hardcover_id: a.id, hardcover_url: `https://hardcover.app/books/${b.slug}` } }], 'Books').every(a => a.kind === 'conflict'), true);
 });
-test('removed ratings and stars clear values, and paused books update existing notes only', () => {
+void test('removed ratings and stars clear values, and paused books update existing notes only', () => {
   const book = { ...DEMO_BOOKS[0], status: 4, rating: null, starred: false };
   assert.equal(planSync([book], [], 'Books')[0].kind, 'unchanged');
   const action = planSync([book], [{ path: 'book.md', frontmatter: { hardcover_id: book.id, hardcover_rating: 5, hardcover_starred: true } }], 'Books')[0];
@@ -224,18 +224,18 @@ test('removed ratings and stars clear values, and paused books update existing n
   assert.equal(bookProperties(book, DEFAULT_FIELDS).hardcover_rating, null);
   assert.equal(bookProperties(book, DEFAULT_FIELDS).hardcover_starred, false);
 });
-test('folder exclusions include nested notes while preserving similarly named folders', () => {
+void test('folder exclusions include nested notes while preserving similarly named folders', () => {
   assert.ok(isInFolder('Archive/Templates', 'Archive/Templates'));
   assert.ok(isInFolder('Archive/Templates/Prompts/Example.md', 'Archive/Templates'));
   assert.ok(!isInFolder('Archive/Templates-old/Example.md', 'Archive/Templates'));
   assert.ok(!isInFolder('Archive/Books.md', 'Archive/Templates'));
 });
-test('unsafe paths and duplicate/reserved property mappings are rejected', () => {
+void test('unsafe paths and duplicate/reserved property mappings are rejected', () => {
   for (const path of ['../notes', '/tmp/books', 'Books/.obsidian', 'Books/../notes']) assert.throws(() => vaultPath(path));
   assert.throws(() => planSync(DEMO_BOOKS, [], 'Books', { ...DEFAULT_FIELDS, rating: 'hardcover_status' }));
   assert.throws(() => planSync(DEMO_BOOKS, [], 'Books', { ...DEFAULT_FIELDS, id: '__proto__' }));
 });
-test('highlights replace only their marked section; repeat import is idempotent', () => {
+void test('highlights replace only their marked section; repeat import is idempotent', () => {
   const before = '# A book\n\nMy personal paragraph.\n';
   const once = mergeHighlights(before, 42, '> My highlight');
   assert.equal(mergeHighlights(once, 42, '> My highlight'), once);
@@ -244,7 +244,7 @@ test('highlights replace only their marked section; repeat import is idempotent'
   assert.ok(!twice.includes('> My highlight')); assert.ok(twice.includes('> Changed quote'));
   assert.throws(() => mergeHighlights('<!-- hardcover-sync:highlights:start -->\nMy text', 42, 'quote'));
 });
-test('Goodreads outbox coalesces changes and does not repeat manually acknowledged updates', () => {
+void test('Goodreads outbox coalesces changes and does not repeat manually acknowledged updates', () => {
   const first = updateOutbox({}, [], DEMO_BOOKS); assert.equal(first.pending.length, 3);
   assert.equal(updateOutbox(first.baseline, [], DEMO_BOOKS).pending.length, 0);
   const changed = updateOutbox(first.baseline, first.pending, [{ ...DEMO_BOOKS[0], rating: 3 }]);

@@ -1,6 +1,6 @@
 import {
   App, FuzzySuggestModal, Modal, Notice, Plugin, PluginSettingTab, SecretComponent, Setting, SuggestModal,
-  TFile, editorLivePreviewField, requestUrl
+  TFile, editorLivePreviewField, requestUrl, setIcon
 } from 'obsidian';
 import { HardcoverClient, NextcloudClient } from './api.ts';
 import type { Http } from './api.ts';
@@ -338,7 +338,7 @@ class HardcoverSettings extends PluginSettingTab {
           this.display();
         });
       }));
-    new Setting(el).setName('Excluded folders')
+    const exclusions = new Setting(el).setName('Excluded folders').setClass('hardcover-sync-exclusions')
       .setDesc('Skip these folders and their subfolders. Elsewhere, existing book notes match by Hardcover ID or URL.')
       .addButton(button => button.setButtonText('Add folder').onClick(() => {
         const bookFolder = settings.folder.trim().replace(/\\/g, '/').replace(/\/+$/, '');
@@ -346,17 +346,31 @@ class HardcoverSettings extends PluginSettingTab {
           !isInFolder(bookFolder, path) && !settings.excludedFolders.some(folder => isInFolder(path, folder)), path => {
           settings.excludedFolders = [...settings.excludedFolders, path];
           save();
-          this.display();
+          addExcludedFolder(path);
         });
       }));
-    for (const folder of settings.excludedFolders) {
-      new Setting(el).setName(folder)
-        .addExtraButton(button => button.setIcon('trash-2').setTooltip('Remove exclusion for ' + folder).onClick(() => {
-          settings.excludedFolders = settings.excludedFolders.filter(path => path !== folder);
-          save();
-          this.display();
-        }));
+    const excludedList = exclusions.settingEl.createEl('ul', {
+      cls: 'hardcover-sync-excluded-folders',
+      attr: { 'aria-label': 'Excluded folder paths' }
+    });
+    function addExcludedFolder(folder: string): void {
+      const item = excludedList.createEl('li');
+      item.createSpan({ cls: 'hardcover-sync-excluded-path', text: folder });
+      const label = 'Remove exclusion for ' + folder;
+      const remove = item.createEl('button', {
+        cls: 'clickable-icon hardcover-sync-remove-exclusion',
+        attr: { type: 'button', 'aria-label': label, title: label }
+      });
+      setIcon(remove, 'trash-2');
+      remove.addEventListener('click', () => {
+        settings.excludedFolders = settings.excludedFolders.filter(path => path !== folder);
+        save();
+        const nearby = item.nextElementSibling ?? item.previousElementSibling;
+        item.remove();
+        (nearby?.querySelector('button') ?? exclusions.controlEl.querySelector('button'))?.focus();
+      });
     }
+    for (const folder of settings.excludedFolders) addExcludedFolder(folder);
     new Setting(el).setName('Book template file')
       .setDesc('Vault-relative Markdown file for new notes. Leave blank for the built-in layout in plain Markdown mode.')
       .addText(control => control.setPlaceholder('Templates/Book.md').setValue(settings.templatePath).onChange(value => {

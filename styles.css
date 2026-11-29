@@ -1,3 +1,40 @@
 .hardcover-sync-preview { max-height: 60vh; overflow: auto; }
 .hardcover-sync-preview li { margin-bottom: 0.4em; }
 .markdown-source-view.is-live-preview .cm-line.hardcover-sync-marker-line { display: none; }
+
+.setting-item.hardcover-sync-exclusions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.hardcover-sync-exclusions .hardcover-sync-excluded-folders {
+  grid-column: 1 / -1;
+  list-style: none;
+  padding: 0;
+  margin: var(--size-4-2) 0 0;
+}
+
+.hardcover-sync-exclusions .hardcover-sync-excluded-folders:empty {
+  display: none;
+}
+
+.hardcover-sync-exclusions .hardcover-sync-excluded-folders > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  padding-block: var(--size-4-1);
+  border-block-start: 1px solid var(--background-modifier-border);
+}
+
+.hardcover-sync-exclusions .hardcover-sync-excluded-path {
+  font-size: var(--font-ui-small);
+  overflow-wrap: anywhere;
+}
+
+.hardcover-sync-exclusions .hardcover-sync-remove-exclusion {
+  flex: none;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+}

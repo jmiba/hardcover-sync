@@ -1,0 +1,17 @@
+import { defineConfig, globalIgnores } from 'eslint/config';
+import obsidianmd from 'eslint-plugin-obsidianmd';
+
+export default defineConfig([
+  globalIgnores([
+    '.agents/', '.codegraph/', '.codex/', '.dev-vault/', 'dist/', 'lat.md/.cache/',
+    'scripts/', 'esbuild.config.mjs', 'main.js'
+  ]),
+  ...obsidianmd.configs.recommended,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: { allowDefaultProject: ['eslint.config.mjs'] }
+      }
+    }
+  }
+]);

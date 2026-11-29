@@ -77,7 +77,7 @@ export interface BookOutput {
 }
 
 function escapeMarkdown(value: string): string {
-  return value.replace(/[\\\u0060*_{}\[\]()#+.!|~\-=]/g, '\\$&')
+  return value.replace(/[\\\u0060*_{}[\]()#+.!|~\-=]/g, '\\$&')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
@@ -88,7 +88,9 @@ function renderField(field: SlotField, value: unknown): string {
       ? '![Book cover](<' + value.replace(/</g, '%3C').replace(/>/g, '%3E') + '>)'
       : '';
   }
-  const text = Array.isArray(value) ? value.join(', ') : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value);
+  const text = Array.isArray(value) ? value.join(', ')
+    : typeof value === 'boolean' ? (value ? 'Yes' : 'No')
+    : typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   return escapeMarkdown(field === 'hardcover_description' ? text : text.replace(/\r?\n/g, ' '));
 }
 

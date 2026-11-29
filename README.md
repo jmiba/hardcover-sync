@@ -14,7 +14,7 @@ npm run dev:open
 
 The isolated vault lives in `.dev-vault/` inside this repository and is ignored by Git. Setup installs the plugin, seeds synthetic notes, and starts with **Offline demo** enabled and polling disabled. Enable community plugins if Obsidian asks. Follow **Start here.md** to preview and sync the demo records. Re-running setup preserves notes and settings; it only replaces the plugin bundle and manifest.
 
-`npm run dev` watches source changes and copies builds into the existing dev vault. Reload the plugin in Obsidian by disabling and re-enabling it. `npm run check` runs tests, the production build, and Lat validation.
+`npm run dev` watches source changes and copies builds into the existing dev vault. Reload the plugin in Obsidian by disabling and re-enabling it. `npm run check` runs Obsidian's recommended ESLint rules, tests, the production build, and Lat validation.
 
 ## Live reading sync
 
@@ -137,6 +137,8 @@ The optional **Collect Goodreads updates** setting creates a local queue for the
 
 This is an initial personal development build. Tests and demo data are synthetic. Live Hardcover, Nextcloud, Kindle, and Goodreads behaviour require account/device verification. Public distribution requires the OAuth work described in [the design](docs/design.md).
 
-Network access is limited to Hardcover and, when enabled, your configured Nextcloud server. The plugin has no telemetry, embedded browser, or background service. Polling runs only while Obsidian and the plugin are running. Credentials are selected from Obsidian's secret store; settings save secret names, not values. Imported reading records and highlights live in the vault and may be copied by your vault sync/backup tools. The Goodreads queue stores book metadata locally in plugin data.json.
+A Hardcover account is required for live reading sync. The plugin contacts Hardcover to fetch your reading records and book metadata, and can contact your configured Nextcloud server to retrieve linked highlights. Obsidian loads remote cover images from the URLs supplied by Hardcover when it renders them in notes. The Goodreads queue stores metadata locally and opens Goodreads search links only when clicked.
+
+The plugin has no telemetry, embedded browser, or background service. Polling runs only while Obsidian and the plugin are running. Credentials are selected from Obsidian's secret store. Settings save secret names and Obsidian stores the values separately. Imported reading records and highlights live in the vault and may be copied by your vault sync or backup tools.
 
 Lat.md's implemented-state graph starts in [lat.md/lat.md](lat.md/lat.md). CodeGraph indexes source code; run `codegraph explore "your question"` before locating or reading code and `codegraph sync .` after changes. Lat's generated Codex hooks may need to be trusted through `/hooks`.

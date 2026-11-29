@@ -35,7 +35,7 @@ export interface Action { kind: 'create' | 'update' | 'unchanged' | 'conflict'; 
 
 export function vaultPath(value: string): string {
   const path = value.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-  if (!path || /^[\/]|^[A-Za-z]:/.test(path) || path.split('/').some(p => !p || p.startsWith('.')))
+  if (!path || path.startsWith('/') || /^[A-Za-z]:/.test(path) || path.split('/').some(p => !p || p.startsWith('.')))
     throw new Error('Choose a vault-relative folder without hidden or parent segments.');
   return path;
 }
@@ -43,8 +43,8 @@ export function isInFolder(path: string, folder: string): boolean {
   return path === folder || path.startsWith(folder + '/');
 }
 export function validateFields(fields: Fields): void {
-  const keys = Object.values(fields);
-  if (keys.some(k => !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(k) || RESERVED_PROPERTIES.has(k)) || new Set(keys).size !== keys.length)
+  const keys: unknown[] = Object.values(fields);
+  if (keys.some(k => typeof k !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(k) || RESERVED_PROPERTIES.has(k)) || new Set(keys).size !== keys.length)
     throw new Error('Property names must be unique simple names and must not use reserved metadata names.');
 }
 export function bookUrl(book: Book): string { return `https://hardcover.app/books/${encodeURIComponent(book.slug)}`; }
@@ -84,6 +84,7 @@ function identity(value: unknown): number | undefined {
   const id = Number(value); return Number.isSafeInteger(id) ? id : undefined;
 }
 function filename(book: Book): string {
+  // eslint-disable-next-line no-control-regex -- Vault filenames cannot contain ASCII control characters.
   const title = book.title.replace(/[\u0000-\u001f\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 100) || 'Book';
   return `${title} (${book.id}).md`;
 }
