@@ -4,7 +4,9 @@ Hardcover integrates reading records from every format, including physical books
 
 ## Reading notes
 
-[[src/core.ts#planSync]] matches notes across the vault by a configured Hardcover book ID or canonical URL and creates missing notes for the three primary reading states.
+[[src/core.ts#planSync]] matches notes across the vault outside excluded folders by a configured Hardcover book ID or canonical URL and creates missing notes for the three primary reading states.
+
+[[src/main.ts#VaultFolderPicker]] selects the destination and exclusions from existing vault paths. [[src/core.ts#isInFolder]] applies exclusions before book matching or highlight import reads files, including subfolders. The destination must be outside the exclusions.
 
 Duplicate identities, contradictory identifiers, and occupied destinations produce conflicts. Existing paused, unfinished, or ignored books are updated without creating new notes for those states. Missing remote books never delete local notes.
 

@@ -35,7 +35,9 @@ or:
 hardcover_url: https://hardcover.app/books/the-book-slug
 ```
 
-The ID is the **book ID**, not a user-book, edition, or list ID. Matching searches the entire vault and preserves note paths. Ambiguous or contradictory identities are skipped and reported. New notes are created for `to-read`, `currently-reading`, and `read`; existing notes also receive paused/DNF/ignored states. Removed library entries do not delete local notes.
+The ID is the **book ID**, not a user-book, edition, or list ID. Matching searches the vault outside excluded folders and preserves note paths. Ambiguous or contradictory identities are skipped and reported. New notes are created for `to-read`, `currently-reading`, and `read`; existing notes also receive paused/DNF/ignored states. Removed library entries do not delete local notes.
+
+Use **Book folder → Choose folder** to select an existing destination, or enter a new folder path. Under **Excluded folders → Add folder**, select folders to skip during book matching and highlight import, including their subfolders. Keep linked book notes in searched folders so sync can find them and avoid creating a new copy.
 
 The book ID stays in YAML so sync can match the note after a move or rename. The generated **Reading lists.md** is managed by this plugin.
 

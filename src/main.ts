@@ -1,11 +1,11 @@
 import {
-  App, Modal, Notice, Plugin, PluginSettingTab, SecretComponent, Setting, SuggestModal,
+  App, FuzzySuggestModal, Modal, Notice, Plugin, PluginSettingTab, SecretComponent, Setting, SuggestModal,
   TFile, editorLivePreviewField, requestUrl
 } from 'obsidian';
 import { HardcoverClient, NextcloudClient } from './api.ts';
 import type { Http } from './api.ts';
 import {
-  DEFAULT_FIELDS, canonicalUrl, mergeHighlights, planSync,
+  DEFAULT_FIELDS, canonicalUrl, isInFolder, mergeHighlights, planSync,
   renderLists, textLabel, updateOutbox, validateFields, vaultPath
 } from './core.ts';
 import type { Fields, Frontmatter, GoodreadsJob, Note } from './core.ts';
@@ -23,14 +23,14 @@ interface Settings {
   fields: Fields; nextcloudEnabled: boolean; nextcloudHost: string; nextcloudUsername: string;
   nextcloudSecret: string; goodreadsQueue: boolean;
   templatePath: string; templateEngine: TemplateEngine;
-  metadataLayout: LayoutSettings;
+  metadataLayout: LayoutSettings; excludedFolders: string[];
 }
 interface State { settings: Settings; userId: number | null; baseline: Record<string, string>; pending: GoodreadsJob[]; managedKeys: Record<string, ManagedKeys> }
 const DEFAULTS: Settings = {
   tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30, demo: false,
   fields: DEFAULT_FIELDS, nextcloudEnabled: false, nextcloudHost: '', nextcloudUsername: '',
   nextcloudSecret: 'hardcover-sync-nextcloud', goodreadsQueue: false,
-  templatePath: '', templateEngine: 'markdown', metadataLayout: {}
+  templatePath: '', templateEngine: 'markdown', metadataLayout: {}, excludedFolders: []
 };
 const http: Http = async request => {
   const response = await requestUrl({ ...request, throw: false });
@@ -52,6 +52,16 @@ class CloudNotePicker extends SuggestModal<{ id: number; title: string }> {
   getSuggestions(query: string) { return this.notes.filter(n => n.title.toLocaleLowerCase().includes(query.toLocaleLowerCase())); }
   renderSuggestion(note: { id: number; title: string }, el: HTMLElement): void { el.setText(`${note.title} (${note.id})`); }
   onChooseSuggestion(note: { id: number }): void { this.choose(note.id); }
+}
+
+class VaultFolderPicker extends FuzzySuggestModal<string> {
+  constructor(app: App, placeholder: string, private readonly folders: string[], private readonly choose: (path: string) => void) {
+    super(app);
+    this.setPlaceholder(placeholder);
+  }
+  getItems(): string[] { return this.folders; }
+  getItemText(path: string): string { return path; }
+  onChooseItem(path: string): void { this.choose(path); }
 }
 
 function invalidYamlReports(notes: Note[]): string[] {
@@ -101,11 +111,11 @@ export default class HardcoverSync extends Plugin {
     this.registerInterval(this.timer);
   }
   private assertRunning(): void { if (this.stopping) throw new Error('Plugin unloaded; sync stopped.'); }
-  private async notes(templatePath: string): Promise<Note[]> {
+  private async notes(templatePath: string, excludedFolders: string[]): Promise<Note[]> {
     const result: Note[] = [];
     for (const file of this.app.vault.getMarkdownFiles()) {
       this.assertRunning();
-      if (file.path === templatePath) continue;
+      if (file.path === templatePath || excludedFolders.some(folder => isInFolder(file.path, folder))) continue;
       const text = await this.app.vault.read(file);
       result.push(scanBookNote(file.path, text));
     }
@@ -129,13 +139,16 @@ export default class HardcoverSync extends Plugin {
       // Capture configuration for one operation; settings changes affect the next run.
       const settings = structuredClone(this.config);
       validateFields(settings.fields); const folder = vaultPath(settings.folder);
+      if (settings.excludedFolders.some(excluded => isInFolder(folder, excluded))) {
+        throw new Error('Choose a book folder outside the excluded folders.');
+      }
       const layout = resolveLayout(settings.metadataLayout, settings.fields);
       const library = settings.demo ? { userId: null, books: DEMO_BOOKS } : await new HardcoverClient(http, this.secret(settings.tokenSecret)).library();
       this.assertRunning();
       if (library.userId !== null && this.state.userId !== null && library.userId !== this.state.userId)
         throw new Error('This plugin is bound to another Hardcover account. Use a separate vault for a different account.');
       const templatePath = settings.templatePath ? vaultPath(settings.templatePath) : '';
-      const notes = await this.notes(templatePath);
+      const notes = await this.notes(templatePath, settings.excludedFolders);
       const skipped = invalidYamlReports(notes);
       const before = new Map(notes.map(note => [note.path, note]));
       const namespace = settings.demo ? 'demo' : String(library.userId);
@@ -242,7 +255,7 @@ export default class HardcoverSync extends Plugin {
   private async importHighlightsInternal(reportInvalidYaml = true): Promise<void> {
     if (this.config.demo) throw new Error('Demo mode does not contact Nextcloud.');
     const templatePath = this.config.templatePath ? vaultPath(this.config.templatePath) : '';
-    const cloud = this.cloud(), notes = await this.notes(templatePath);
+    const cloud = this.cloud(), notes = await this.notes(templatePath, this.config.excludedFolders);
     const issues = reportInvalidYaml ? invalidYamlReports(notes) : [];
     const linked = notes.filter(n => n.frontmatter.nextcloud_note_id !== undefined);
     let count = 0;
@@ -266,6 +279,9 @@ export default class HardcoverSync extends Plugin {
     try {
       if (this.config.demo) throw new Error('Turn off demo mode before linking a live Nextcloud note.');
       const file = this.app.workspace.getActiveFile(); if (!file || file.extension !== 'md') throw new Error('Open a book note first.');
+      if (this.config.excludedFolders.some(folder => isInFolder(file.path, folder))) {
+        throw new Error('This book note is in an excluded folder.');
+      }
       const fm = frontmatter(await this.app.vault.read(file));
       const url = this.config.metadataLayout.hardcover_url;
       const urlKey = url?.name?.trim() || this.config.fields.url;
@@ -298,12 +314,49 @@ export default class HardcoverSync extends Plugin {
 
 class HardcoverSettings extends PluginSettingTab {
   constructor(app: App, private readonly plugin: HardcoverSync) { super(app, plugin); }
+  private pickFolder(placeholder: string, include: (path: string) => boolean, choose: (path: string) => void): void {
+    const folders = this.app.vault.getAllFolders().map(folder => folder.path).filter(include);
+    folders.sort((a, b) => a.localeCompare(b));
+    new VaultFolderPicker(this.app, placeholder, folders, choose).open();
+  }
   display(): void {
     const el = this.containerEl; el.empty(); const settings = this.plugin.config;
     const save = () => { void this.plugin.save().catch(() => new Notice('Could not save Hardcover Sync settings.')); };
     new Setting(el).setName('Offline demo').setDesc('Use synthetic books. No Hardcover or Nextcloud requests and no Goodreads queue updates. Use a separate dev vault for demos.').addToggle(c => c.setValue(settings.demo).onChange(value => { settings.demo = value; save(); }));
     new Setting(el).setName('Hardcover token').setDesc('Personal development token from hardcover.app/account/api; select or create a secret. Only its name is saved in plugin settings.').addComponent(container => new SecretComponent(this.app, container).setValue(settings.tokenSecret).onChange(value => { settings.tokenSecret = value ?? ''; save(); }));
-    new Setting(el).setName('Book folder').setDesc('Create missing book notes and Reading lists.md here. Existing notes are matched throughout the vault by ID or URL.').addText(c => c.setValue(settings.folder).onChange(value => { settings.folder = value; save(); }));
+    new Setting(el).setName('Book folder')
+      .setDesc('Create missing book notes and Reading lists.md here. Choose an existing folder or enter a new path.')
+      .addText(control => {
+        control.inputEl.setAttribute('aria-label', 'Book folder path');
+        control.setValue(settings.folder).onChange(value => { settings.folder = value; save(); });
+      })
+      .addButton(button => button.setButtonText('Choose folder').onClick(() => {
+        this.pickFolder('Choose the book folder', path =>
+          !settings.excludedFolders.some(folder => isInFolder(path, folder)), path => {
+          settings.folder = path;
+          save();
+          this.display();
+        });
+      }));
+    new Setting(el).setName('Excluded folders')
+      .setDesc('Skip these folders and their subfolders. Elsewhere, existing book notes match by Hardcover ID or URL.')
+      .addButton(button => button.setButtonText('Add folder').onClick(() => {
+        const bookFolder = settings.folder.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+        this.pickFolder('Choose a folder to exclude', path =>
+          !isInFolder(bookFolder, path) && !settings.excludedFolders.some(folder => isInFolder(path, folder)), path => {
+          settings.excludedFolders = [...settings.excludedFolders, path];
+          save();
+          this.display();
+        });
+      }));
+    for (const folder of settings.excludedFolders) {
+      new Setting(el).setName(folder)
+        .addExtraButton(button => button.setIcon('trash-2').setTooltip('Remove exclusion for ' + folder).onClick(() => {
+          settings.excludedFolders = settings.excludedFolders.filter(path => path !== folder);
+          save();
+          this.display();
+        }));
+    }
     new Setting(el).setName('Book template file')
       .setDesc('Vault-relative Markdown file for new notes. Leave blank for the built-in layout in plain Markdown mode.')
       .addText(control => control.setPlaceholder('Templates/Book.md').setValue(settings.templatePath).onChange(value => {

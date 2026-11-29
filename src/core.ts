@@ -39,6 +39,9 @@ export function vaultPath(value: string): string {
     throw new Error('Choose a vault-relative folder without hidden or parent segments.');
   return path;
 }
+export function isInFolder(path: string, folder: string): boolean {
+  return path === folder || path.startsWith(folder + '/');
+}
 export function validateFields(fields: Fields): void {
   const keys = Object.values(fields);
   if (keys.some(k => !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(k) || RESERVED_PROPERTIES.has(k)) || new Set(keys).size !== keys.length)

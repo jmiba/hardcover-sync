@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { hideSyncMarkers } from './preview-markers.ts';
-import { DEFAULT_FIELDS, bookProperties, canonicalUrl, mergeHighlights, planSync, updateOutbox, vaultPath } from './core.ts';
+import { DEFAULT_FIELDS, bookProperties, canonicalUrl, isInFolder, mergeHighlights, planSync, updateOutbox, vaultPath } from './core.ts';
 import { DEMO_BOOKS } from './demo.ts';
 import type { Frontmatter } from './core.ts';
 import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, bookOutput, planBookLayout, renderBookBody, resolveLayout } from './book-layout.ts';
@@ -223,6 +223,12 @@ test('removed ratings and stars clear values, and paused books update existing n
   assert.equal(action.kind, 'update');
   assert.equal(bookProperties(book, DEFAULT_FIELDS).hardcover_rating, null);
   assert.equal(bookProperties(book, DEFAULT_FIELDS).hardcover_starred, false);
+});
+test('folder exclusions include nested notes while preserving similarly named folders', () => {
+  assert.ok(isInFolder('Archive/Templates', 'Archive/Templates'));
+  assert.ok(isInFolder('Archive/Templates/Prompts/Example.md', 'Archive/Templates'));
+  assert.ok(!isInFolder('Archive/Templates-old/Example.md', 'Archive/Templates'));
+  assert.ok(!isInFolder('Archive/Books.md', 'Archive/Templates'));
 });
 test('unsafe paths and duplicate/reserved property mappings are rejected', () => {
   for (const path of ['../notes', '/tmp/books', 'Books/.obsidian', 'Books/../notes']) assert.throws(() => vaultPath(path));
