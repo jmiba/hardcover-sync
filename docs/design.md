@@ -30,7 +30,15 @@ Still required before implementing direct posting: inspect an authenticated Good
 
 The first version is a personal development build. A personal Hardcover API token is selected through Obsidian SecretStorage. Tokens are never stored in plugin data.json, logged, committed, or requested in chat.
 
-[Hardcover's current guidance](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/Getting-Started.mdx) recommends OAuth for distributed applications. Before public distribution, register an OAuth client and implement the supported native/device flow and token renewal. Do not present the personal token workflow as release-ready OAuth.
+### OAuth for Community Plugins
+
+Hardcover supports a public **Mobile, desktop, or CLI** client. Register one owned by the project in [Developer Apps](https://hardcover.app/account/developer-apps/new) and use its public client ID in the plugin. The app type is fixed after registration. The [live discovery document](https://api.hardcover.app/.well-known/oauth-authorization-server) advertises authorization code with S256 PKCE, device authorization, token refresh, and revocation. [Hardcover native OAuth guide](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/OAuth/Getting-Started-Device.mdx)
+
+The first integration to test is authorization code with PKCE. Register `obsidian://hardcover-sync-auth` as the exact redirect URI and use Obsidian's public protocol handler to receive the callback from the system browser. Keep the verifier and state in memory in the plugin instance that started the attempt, verify the returned state and issuer, and test routing with multiple vaults open and on mobile before relying on the callback. If that callback proves unreliable, the device grant can use the system browser and poll Hardcover's token endpoint without a redirect or a local server. Keep the device grant disabled if browser callbacks are sufficient. [Hardcover OAuth guide](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/OAuth.mdx)
+
+The narrow read scopes to verify against the existing queries are `read:me:content` for the account ID, `read:library` for library entries and progress across all visibility levels, and `read:catalog:data` for direct book lookups. Check the full current GraphQL selection with those scopes on a live account. [Hardcover capability map](https://github.com/hardcoverapp/hardcover-docs/blob/main/capabilities.json)
+
+Use Obsidian SecretStorage for the token pair and keep only non-secret settings in plugin data. Serialize refreshes and save the replacement pair together, since Hardcover rotates refresh tokens and replay can revoke the session. Revoke the session on disconnect. Preserve the current vault-to-account binding when an existing user connects with OAuth. Before submission, verify sign-in, a read-only preview, refresh and reconnect after revocation, plus redirect handling on desktop and mobile. [Hardcover OAuth guide](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/OAuth.mdx)
 
 ## Source references
 

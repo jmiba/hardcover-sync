@@ -142,3 +142,7 @@ A Hardcover account is required for live reading sync. The plugin contacts Hardc
 The plugin has no telemetry, embedded browser, or background service. Polling runs only while Obsidian and the plugin are running. Credentials are selected from Obsidian's secret store. Settings save secret names and Obsidian stores the values separately. Imported reading records and highlights live in the vault and may be copied by your vault sync or backup tools.
 
 Lat.md's implemented-state graph starts in [lat.md/lat.md](lat.md/lat.md). CodeGraph indexes source code; run `codegraph explore "your question"` before locating or reading code and `codegraph sync .` after changes. Lat's generated Codex hooks may need to be trusted through `/hooks`.
+
+## License
+
+Hardcover Sync is licensed under the [MIT License](LICENSE).
