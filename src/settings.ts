@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, Notice, PluginSettingTab, SecretComponent, Setting, setIcon } from 'obsidian';
+import { App, FuzzySuggestModal, Notice, PluginSettingTab, requireApiVersion, SecretComponent, Setting, setIcon } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
 import type HardcoverSync from './main.ts';
 import { isInFolder } from './core.ts';
@@ -28,7 +28,7 @@ export class HardcoverSettings extends PluginSettingTab {
 
   refreshIfOpen(): void {
     if (!this.containerEl.isConnected) return;
-    if (typeof this.update === 'function') this.update();
+    if (requireApiVersion('1.13.0')) this.update();
     else this.renderLegacy();
   }
 

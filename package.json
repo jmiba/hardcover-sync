@@ -1,6 +1,6 @@
 {
   "name": "hardcover-sync",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -14,7 +14,9 @@
     "lint": "eslint .",
     "check": "node --check scripts/dev-vault.mjs && node --check esbuild.config.mjs && node --check scripts/verify-release.mjs && npm run lint && npm test && npm run build && node scripts/verify-release.mjs && lat check"
   },
-  "engines": { "node": ">=22.18.0" },
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "devDependencies": {
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.13",

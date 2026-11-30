@@ -1,6 +1,6 @@
 # Community submission assessment
 
-Version 0.2.0 addresses the settings-search warning and adds GitHub build attestations. The directory review of 0.1.9 completed successfully, with warnings and recommendations described below.
+Version 0.2.1 fixes the API compatibility finding from the 0.2.0 directory review while retaining searchable settings and GitHub build attestations.
 
 ## Submission details
 
@@ -11,11 +11,11 @@ Version 0.2.0 addresses the settings-search warning and adds GitHub build attest
 | Plugin ID | `hardcover-sync` |
 | Name | Hardcover Sync |
 | Description | Sync reading lists, ratings, and progress from Hardcover. |
-| Version | `0.2.0` |
+| Version | `0.2.1` |
 | Minimum Obsidian version | `1.11.5` |
 | Platforms | Desktop and mobile |
 | License | MIT |
-| Release | [0.2.0](https://github.com/jmiba/hardcover-sync/releases/tag/0.2.0) |
+| Release | [0.2.1](https://github.com/jmiba/hardcover-sync/releases/tag/0.2.1) |
 | Icon available in repository | `assets/hardcover-sync-icon.png` |
 | Support | [GitHub issues](https://github.com/jmiba/hardcover-sync/issues) |
 
@@ -49,7 +49,7 @@ Version 0.2.0 loaded successfully in the isolated vault on Obsidian 1.15.1. The 
 
 The 0.1.9 review passed dependency checks, vault read/write checks, and reproducible build verification; the scanner reproduced `main.js` byte for byte. Its settings-search warning and deprecated display-call recommendations are addressed by 0.2.0. The release workflow supplies the missing build attestations; verify the new release and review results before publication.
 
-The 0.2.0 release workflow completed successfully. All three downloaded assets match the local build and pass `gh attestation verify`. The Community directory accepted 0.2.0 for a new scan; its review is pending and the listing remains a draft.
+The Community directory verified both the `main.js` and `styles.css` attestations for 0.2.0. Its source check flagged the settings refresh call because it requires Obsidian 1.13. Version 0.2.1 uses Obsidian's API version guard and keeps the legacy refresh path for older versions. The listing remains a draft.
 
 The vault-enumeration and clipboard recommendations describe necessary, disclosed capabilities. Sync enumerates local Markdown files to locate existing book notes by Hardcover ID or URL across the vault, skipping exclusions before reading note contents. It does not send those contents to Hardcover. The mobile sign-in modal writes its authorization link to the clipboard only when the user presses **Copy sign-in link**; it never reads the clipboard. Removing either capability would remove existing functionality.
 
@@ -59,7 +59,7 @@ The vault-enumeration and clipboard recommendations describe necessary, disclose
 - Run a live Hardcover preview, initial sync, and repeat sync; verify personal content and existing highlights survive. Synthetic tests cover preservation and repeat planning, but do not replace the live pass.
 - Exercise a live access-token refresh, disconnect/revocation, and reconnect. These paths have automated tests; end-to-end verification remains outstanding.
 - Record Android-specific and multi-vault callback checks separately; the general mobile sync path has been confirmed by the user.
-- Review the directory's scanner results for 0.2.0, including its attestations. Capability recommendations may remain because note matching and link copying are intentional.
+- Review the directory's scanner results for 0.2.1. Capability recommendations may remain because note matching and link copying are intentional.
 
 ## Submission route
 

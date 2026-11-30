@@ -49,11 +49,15 @@ function host() {
   class PluginSettingTab {
     constructor(app) { this.app = app; this.containerEl = new Element(); }
   }
+  let modern = false;
   const module = { exports: {} };
   const context = { module, require: name => {
     assert.equal(name, 'obsidian');
     return { App: class {}, FuzzySuggestModal: class {}, PluginSettingTab, Setting, SecretComponent: Control,
-      Notice: class {}, setIcon() {} };
+      Notice: class {}, requireApiVersion: version => {
+        assert.equal(version, '1.13.0');
+        return modern;
+      }, setIcon() {} };
   } };
   vm.runInNewContext(code, context);
   let saves = 0, schedules = 0, updates = 0;
@@ -78,7 +82,7 @@ function host() {
     definition.render?.(setting);
   }
   return { tab, plugin, rows, modernRender, counts: () => ({ saves, schedules, updates }),
-    enableModern() { tab.update = () => { updates++; modernRender(); }; } };
+    enableModern() { modern = true; tab.update = () => { updates++; modernRender(); }; } };
 }
 
 test('settings definitions are cheap to index and expose connection and per-field search terms', () => {

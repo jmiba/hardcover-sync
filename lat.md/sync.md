@@ -86,4 +86,4 @@ Loading saved state retains the account binding, settings, and managed metadata 
 
 [[src/settings.ts#HardcoverSettings]] exposes searchable settings on Obsidian 1.13 and later while keeping the same controls available on older supported versions.
 
-Definitions include field IDs and connection aliases for search. Collecting them creates no DOM, reads no vault files, and makes no network requests. Modern hosts refresh through the settings update API; older hosts render the same row definitions through the display fallback. The minimum supported version remains 1.11.5.
+Definitions include field IDs and connection aliases for search. Collecting them creates no DOM, reads no vault files, and makes no network requests. The refresh path uses Obsidian's API version check before calling the settings update API. Older hosts render the same rows through the display fallback. The minimum supported version remains 1.11.5.
