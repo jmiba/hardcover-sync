@@ -49,6 +49,8 @@ Version 0.2.0 loaded successfully in the isolated vault on Obsidian 1.15.1. The 
 
 The 0.1.9 review passed dependency checks, vault read/write checks, and reproducible build verification; the scanner reproduced `main.js` byte for byte. Its settings-search warning and deprecated display-call recommendations are addressed by 0.2.0. The release workflow supplies the missing build attestations; verify the new release and review results before publication.
 
+The 0.2.0 release workflow completed successfully. All three downloaded assets match the local build and pass `gh attestation verify`. The Community directory accepted 0.2.0 for a new scan; its review is pending and the listing remains a draft.
+
 The vault-enumeration and clipboard recommendations describe necessary, disclosed capabilities. Sync enumerates local Markdown files to locate existing book notes by Hardcover ID or URL across the vault, skipping exclusions before reading note contents. It does not send those contents to Hardcover. The mobile sign-in modal writes its authorization link to the clipboard only when the user presses **Copy sign-in link**; it never reads the clipboard. Removing either capability would remove existing functionality.
 
 ## Outstanding acceptance checks
