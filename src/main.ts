@@ -17,9 +17,11 @@ import type { BookField, LayoutSettings, ManagedKeys, Placement } from './book-l
 import { TemplateBookContext } from './template-book.ts';
 import type { TemplateBook, TemplateFiles } from './template-book.ts';
 import { hideSyncMarkers } from './preview-markers.ts';
+import { HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId } from './oauth.ts';
 
 interface Settings {
   tokenSecret: string; folder: string; polling: boolean; intervalMinutes: number; demo: boolean;
+  authMethod: 'oauth' | 'token'; oauthClientId: string; oauthSecretId: string;
   fields: Fields; nextcloudEnabled: boolean; nextcloudHost: string; nextcloudUsername: string;
   nextcloudSecret: string; goodreadsQueue: boolean;
   templatePath: string; templateEngine: TemplateEngine;
@@ -28,6 +30,7 @@ interface Settings {
 interface State { settings: Settings; userId: number | null; baseline: Record<string, string>; pending: GoodreadsJob[]; managedKeys: Record<string, ManagedKeys> }
 const DEFAULTS: Settings = {
   tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30, demo: false,
+  authMethod: 'oauth', oauthClientId: '', oauthSecretId: '',
   fields: DEFAULT_FIELDS, nextcloudEnabled: false, nextcloudHost: '', nextcloudUsername: '',
   nextcloudSecret: 'hardcover-sync-nextcloud', goodreadsQueue: false,
   templatePath: '', templateEngine: 'markdown', metadataLayout: {}, excludedFolders: []
@@ -71,6 +74,14 @@ function invalidYamlReports(notes: Note[]): string[] {
 // @lat: [[sync#Plugin lifecycle]]
 export default class HardcoverSync extends Plugin {
   private readonly templateBooks = new TemplateBookContext();
+  private readonly oauth = new HardcoverOAuth(
+    http,
+    () => this.config.oauthSecretId ? this.app.secretStorage.getSecret(this.config.oauthSecretId) : null,
+    value => {
+      if (this.config.oauthSecretId) this.app.secretStorage.setSecret(this.config.oauthSecretId, value);
+    }
+  );
+  private settingsTab?: HardcoverSettings;
   state: State = { settings: { ...DEFAULTS, fields: { ...DEFAULT_FIELDS }, metadataLayout: {} }, userId: null, baseline: {}, pending: [], managedKeys: {} };
   private busy = false;
   private stopping = false;
@@ -85,10 +96,16 @@ export default class HardcoverSync extends Plugin {
     this.registerEditorExtension(hideSyncMarkers(editorLivePreviewField));
     const raw = await this.loadData() as Partial<State> | null;
     if (raw) {
-      this.state = { ...this.state, ...raw, settings: { ...DEFAULTS, ...raw.settings, fields: { ...DEFAULT_FIELDS, ...raw.settings?.fields } } };
+      const saved = raw.settings;
+      this.state = { ...this.state, ...raw, settings: {
+        ...DEFAULTS, ...saved, authMethod: saved?.authMethod ?? (saved?.tokenSecret ? 'token' : 'oauth'),
+        fields: { ...DEFAULT_FIELDS, ...saved?.fields }
+      } };
     }
     this.status = this.addStatusBarItem(); this.status.setText('Hardcover: idle');
-    this.addSettingTab(new HardcoverSettings(this.app, this));
+    this.settingsTab = new HardcoverSettings(this.app, this);
+    this.addSettingTab(this.settingsTab);
+    this.registerObsidianProtocolHandler(OAUTH_ACTION, params => { void this.finishHardcoverSignIn(params); });
     this.addCommand({ id: 'sync', name: 'Sync reading records now', callback: () => { void this.sync(false); } });
     this.addCommand({ id: 'preview', name: 'Preview reading note changes', callback: () => { void this.sync(true); } });
     this.addCommand({ id: 'highlights', name: 'Import linked Nextcloud highlights', callback: () => { void this.importHighlights(); } });
@@ -97,7 +114,11 @@ export default class HardcoverSync extends Plugin {
     this.addRibbonIcon('refresh-cw', 'Sync Hardcover reading records', () => { void this.sync(false); });
     this.app.workspace.onLayoutReady(() => this.schedule());
   }
-  onunload(): void { this.stopping = true; if (this.timer !== undefined) window.clearInterval(this.timer); }
+  onunload(): void {
+    this.stopping = true;
+    this.oauth.cancel();
+    if (this.timer !== undefined) window.clearInterval(this.timer);
+  }
   async save(): Promise<void> {
     // Serialize settings saves with sync state writes; recover after a failed save.
     this.saving = this.saving.catch(() => undefined).then(() => this.saveData(this.state));
@@ -126,6 +147,62 @@ export default class HardcoverSync extends Plugin {
     if (!value) throw new Error(`Create or select the secret “${name}” in settings on this device.`);
     return value;
   }
+  get hardcoverConnected(): boolean { return this.oauth.session() !== undefined; }
+  async startHardcoverSignIn(): Promise<void> {
+    if (this.busy) { new Notice('Wait for the current Hardcover Sync operation to finish.'); return; }
+    this.busy = true;
+    try {
+      if (this.config.demo) throw new Error('Turn off Offline demo to connect to Hardcover.');
+      if (this.hardcoverConnected) throw new Error('Disconnect the existing Hardcover session before connecting again.');
+      if (!this.config.oauthSecretId) {
+        this.config.oauthSecretId = 'hardcover-sync-oauth-' + crypto.randomUUID();
+      }
+      await this.save();
+      const url = await this.oauth.begin(resolveOAuthClientId(this.config.oauthClientId));
+      this.assertRunning();
+      window.open(url, '_blank', 'noopener,noreferrer');
+      new Notice('Complete sign-in in your browser, then return to this vault.');
+    } catch (error) {
+      this.oauth.cancel();
+      this.fail(error);
+    } finally { this.busy = false; }
+  }
+  private async finishHardcoverSignIn(params: Record<string, string>): Promise<void> {
+    if (this.stopping || this.busy) return;
+    this.busy = true;
+    try {
+      const session = await this.oauth.complete(params);
+      if (!session) return;
+      try {
+        const userId = await new HardcoverClient(http, session.accessToken).viewer();
+        this.assertRunning();
+        if (this.config.demo || this.config.authMethod !== 'oauth' || resolveOAuthClientId(this.config.oauthClientId) !== session.clientId) {
+          throw new Error('Hardcover connection settings changed. Start sign-in again.');
+        }
+        if (this.state.userId !== null && this.state.userId !== userId) {
+          throw new Error('This vault is already linked to another Hardcover account.');
+        }
+        this.oauth.remember(session);
+      } catch (error) {
+        await this.oauth.revoke(session).catch(() => undefined);
+        throw error;
+      }
+      this.status.setText('Hardcover: connected');
+      new Notice('Hardcover connected. Run Preview reading note changes to check the import.');
+      this.settingsTab?.refreshIfOpen();
+    } catch (error) { this.fail(error); }
+    finally { this.busy = false; }
+  }
+  async disconnectHardcover(): Promise<void> {
+    if (this.busy) { new Notice('Wait for the current Hardcover Sync operation to finish.'); return; }
+    this.busy = true;
+    try {
+      await this.oauth.disconnect();
+      this.status.setText('Hardcover: disconnected');
+      new Notice('Disconnected from Hardcover.');
+    } catch (error) { this.fail(error); }
+    finally { this.busy = false; }
+  }
   private cloud(): NextcloudClient {
     if (!this.config.nextcloudEnabled) throw new Error('Enable the Nextcloud highlights branch in settings first.');
     if (!this.config.nextcloudUsername || this.config.nextcloudUsername.includes(':')) throw new Error('Enter a Nextcloud username without a colon.');
@@ -134,6 +211,7 @@ export default class HardcoverSync extends Plugin {
   }
   async sync(preview: boolean, silent = false): Promise<void> {
     if (this.busy) { if (!silent) new Notice('A Hardcover Sync operation is already running.'); return; }
+    if (silent && !this.config.demo && this.config.authMethod === 'oauth' && !this.hardcoverConnected) return;
     this.busy = true; this.status.setText('Hardcover: syncing…');
     try {
       // Capture configuration for one operation; settings changes affect the next run.
@@ -143,7 +221,10 @@ export default class HardcoverSync extends Plugin {
         throw new Error('Choose a book folder outside the excluded folders.');
       }
       const layout = resolveLayout(settings.metadataLayout, settings.fields);
-      const library = settings.demo ? { userId: null, books: DEMO_BOOKS } : await new HardcoverClient(http, this.secret(settings.tokenSecret)).library();
+      const token = (rejected?: string): Promise<string> => this.oauth.accessToken(resolveOAuthClientId(settings.oauthClientId), rejected);
+      const library = settings.demo ? { userId: null, books: DEMO_BOOKS } : await new HardcoverClient(
+        http, settings.authMethod === 'oauth' ? token : this.secret(settings.tokenSecret)
+      ).library();
       this.assertRunning();
       if (library.userId !== null && this.state.userId !== null && library.userId !== this.state.userId)
         throw new Error('This plugin is bound to another Hardcover account. Use a separate vault for a different account.');
@@ -314,6 +395,7 @@ export default class HardcoverSync extends Plugin {
 
 class HardcoverSettings extends PluginSettingTab {
   constructor(app: App, private readonly plugin: HardcoverSync) { super(app, plugin); }
+  refreshIfOpen(): void { if (this.containerEl.isConnected) this.display(); }
   private pickFolder(placeholder: string, include: (path: string) => boolean, choose: (path: string) => void): void {
     const folders = this.app.vault.getAllFolders().map(folder => folder.path).filter(include);
     folders.sort((a, b) => a.localeCompare(b));
@@ -323,7 +405,28 @@ class HardcoverSettings extends PluginSettingTab {
     const el = this.containerEl; el.empty(); const settings = this.plugin.config;
     const save = () => { void this.plugin.save().catch(() => new Notice('Could not save Hardcover Sync settings.')); };
     new Setting(el).setName('Offline demo').setDesc('Use synthetic books. No Hardcover or Nextcloud requests and no Goodreads queue updates. Use a separate dev vault for demos.').addToggle(c => c.setValue(settings.demo).onChange(value => { settings.demo = value; save(); }));
-    new Setting(el).setName('Hardcover token').setDesc('Personal development token from hardcover.app/account/api; select or create a secret. Only its name is saved in plugin settings.').addComponent(container => new SecretComponent(this.app, container).setValue(settings.tokenSecret).onChange(value => { settings.tokenSecret = value ?? ''; save(); }));
+    new Setting(el).setName('Hardcover authentication').addDropdown(control => control
+      .addOption('oauth', 'Sign in with Hardcover').addOption('token', 'Personal API token')
+      .setValue(settings.authMethod).onChange(value => {
+        settings.authMethod = value === 'token' ? 'token' : 'oauth';
+        save();
+        this.display();
+      }));
+    if (settings.authMethod === 'token') {
+      new Setting(el).setName('Hardcover token').setDesc('Select the personal API token you saved in Obsidian.').addComponent(container => new SecretComponent(this.app, container).setValue(settings.tokenSecret).onChange(value => { settings.tokenSecret = value ?? ''; save(); }));
+    } else {
+      const connected = this.plugin.hardcoverConnected;
+      new Setting(el).setName('Hardcover OAuth client ID').setDesc('Leave blank to use the built-in Hardcover Sync app.')
+        .addText(control => control.setPlaceholder('Built-in client ID').setValue(settings.oauthClientId).setDisabled(connected).onChange(value => {
+          settings.oauthClientId = value.trim();
+          save();
+        }));
+      new Setting(el).setName('Hardcover connection').setDesc(connected ? 'Connected on this device.' : 'Sign in and approve read access in your browser.')
+        .addButton(button => button.setButtonText(connected ? 'Disconnect' : 'Connect').onClick(() => {
+          if (connected) void this.plugin.disconnectHardcover().then(() => this.refreshIfOpen());
+          else void this.plugin.startHardcoverSignIn();
+        }));
+    }
     new Setting(el).setName('Book folder')
       .setDesc('Create missing book notes and Reading lists.md here. Choose an existing folder or enter a new path.')
       .addText(control => {

@@ -52,7 +52,17 @@ The catalog query supplies subtitle, description, page count, publication date a
 
 The library query supplies `date_added` independently of current reading status. It represents when the book entered the library, including saves made as Want to Read.
 
-Queries are scoped to the authenticated user, paced to avoid request bursts, and rejected on HTTP or GraphQL errors, invalid values, or incomplete catalogue data. The plugin uses a personal development token selected from Obsidian's secret store.
+Queries are scoped to the authenticated user, paced to avoid request bursts, and rejected on HTTP or GraphQL errors, invalid values, or incomplete catalogue data. Authentication uses either OAuth or a personal API token from Obsidian SecretStorage.
+
+## Hardcover OAuth
+
+[[src/oauth.ts#HardcoverOAuth]] uses the browser authorization-code flow with PKCE and exchanges a callback only when its state and issuer match the pending sign-in.
+
+OAuth credentials stay in Obsidian SecretStorage. Refreshes share an in-flight request and replace the stored pair together. An uncertain exchange requires reconnecting to avoid replay of the rotating refresh token. Disconnect revokes the session.
+
+[[src/oauth.ts#resolveOAuthClientId]] supplies the built-in public registration unless the vault specifies a custom client ID.
+
+[[src/main.ts#HardcoverSync]] verifies the account against the vault's existing binding before storing OAuth credentials. The sync client retries an unauthorized OAuth request once with a refreshed token. Existing personal-token configurations retain their authentication method.
 
 ## Highlights
 

@@ -73,30 +73,42 @@ export function checkStatus(response: HttpResponse, service: string): void {
 export class HardcoverClient {
   private lastRequest = 0;
   private readonly http: Http;
-  private readonly token: string;
+  private readonly token: string | ((rejected?: string) => Promise<string>);
   private readonly pause: (ms: number) => Promise<void>;
-  constructor(http: Http, token: string, pause: (ms: number) => Promise<void> = ms => new Promise(resolve => window.setTimeout(resolve, ms))) {
+  constructor(http: Http, token: string | ((rejected?: string) => Promise<string>), pause: (ms: number) => Promise<void> = ms => new Promise(resolve => window.setTimeout(resolve, ms))) {
     this.http = http; this.token = token; this.pause = pause;
   }
   private async query(query: string, variables: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-    const delay = 1100 - (Date.now() - this.lastRequest); if (delay > 0) await this.pause(delay);
-    this.lastRequest = Date.now();
-    const token = this.token.trim().replace(/^Bearer\s+/i, '');
-    if (!token || /[\r\n]/.test(token)) throw new Error('Select a valid Hardcover API secret in settings.');
-    const response = await this.http({
-      url: 'https://api.hardcover.app/v1/graphql', method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables })
-    });
+    const source = this.token;
+    const token = typeof source === 'string' ? source : await source();
+    const bodyJson = JSON.stringify({ query, variables });
+    let response = await this.request(token, bodyJson);
+    if (response.status === 401 && typeof source !== 'string') {
+      response = await this.request(await source(token), bodyJson);
+    }
     checkStatus(response, 'Hardcover');
     const body = record(response.json);
     // Never accept partial GraphQL data as a complete library.
     if (body.errors !== undefined || body.error !== undefined) throw new Error('Hardcover rejected the query. Check token read permissions and current API schema.');
     return record(body.data);
   }
-  async library(): Promise<{ userId: number; books: Book[] }> {
+  private async request(token: string, body: string): Promise<HttpResponse> {
+    const delay = 1100 - (Date.now() - this.lastRequest); if (delay > 0) await this.pause(delay);
+    this.lastRequest = Date.now();
+    const bearer = token.trim().replace(/^Bearer\s+/i, '');
+    if (!bearer || /[\r\n]/.test(bearer)) throw new Error('Select a valid Hardcover API secret in settings.');
+    return this.http({
+      url: 'https://api.hardcover.app/v1/graphql', method: 'POST',
+      headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' }, body
+    });
+  }
+  async viewer(): Promise<number> {
     const me = array((await this.query('query Viewer { me { id } }')).me);
     if (me.length !== 1) throw new Error('Hardcover did not identify exactly one signed-in user.');
-    const userId = integer(record(me[0]).id), books: Book[] = [], seen = new Set<number>();
+    return integer(record(me[0]).id);
+  }
+  async library(): Promise<{ userId: number; books: Book[] }> {
+    const userId = await this.viewer(), books: Book[] = [], seen = new Set<number>();
     let after = 0;
     for (let page = 0; page < 1000; page++) {
       const data = await this.query(`query Library($user: Int!, $after: Int!) {

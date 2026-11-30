@@ -19,9 +19,13 @@ The isolated vault lives in `.dev-vault/` inside this repository and is ignored 
 ## Live reading sync
 
 1. In the dev vault, disable **Offline demo** in Hardcover Sync settings.
-2. Obtain a personal development token from [Hardcover API settings](https://hardcover.app/account/api), with permission to read your library and catalogue. Select or create it through the secret picker in the plugin settings. Do not paste credentials into chat.
+2. Choose **Sign in with Hardcover** under **Hardcover authentication** and click **Connect**. Approve read access in the browser and allow it to return to Obsidian. Keep the same vault open until it shows **Connected**. Existing personal-token setups can continue to use **Personal API token**.
 3. Choose a destination folder and run **Preview reading note changes**.
 4. Run **Sync reading records now**. Optionally enable polling while Obsidian is open.
+
+### Use your own Hardcover OAuth app
+
+Hardcover Sync has a built-in public client ID. To use your own app registration, create a **Mobile, desktop, or CLI** app in [Hardcover Developer Apps](https://hardcover.app/account/developer-apps/new). Use `obsidian://hardcover-sync-auth` as the exact redirect URI and leave Device Authorization Grant off. Allow `read:me:content`, `read:library`, and `read:catalog:data`. Enter the resulting public client ID in Hardcover Sync settings. See the [native OAuth guide](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/OAuth/Getting-Started-Device.mdx).
 
 An existing note can contain either:
 
@@ -135,11 +139,11 @@ The optional **Collect Goodreads updates** setting creates a local queue for the
 
 ## Status and privacy
 
-This is an initial personal development build. Tests and demo data are synthetic. Live Hardcover, Nextcloud, Kindle, and Goodreads behaviour require account/device verification. Public distribution requires the OAuth work described in [the design](docs/design.md).
+OAuth sign-in and a live sync preview have been verified on macOS. The browser callback on mobile is being tested before Community Plugins submission. See [the design notes](docs/design.md).
 
 A Hardcover account is required for live reading sync. The plugin contacts Hardcover to fetch your reading records and book metadata, and can contact your configured Nextcloud server to retrieve linked highlights. Obsidian loads remote cover images from the URLs supplied by Hardcover when it renders them in notes. The Goodreads queue stores metadata locally and opens Goodreads search links only when clicked.
 
-The plugin has no telemetry, embedded browser, or background service. Polling runs only while Obsidian and the plugin are running. Credentials are selected from Obsidian's secret store. Settings save secret names and Obsidian stores the values separately. Imported reading records and highlights live in the vault and may be copied by your vault sync or backup tools.
+The plugin has no telemetry, embedded browser, or background service. Polling runs only while Obsidian and the plugin are running. OAuth credentials are stored in Obsidian's secret store. Settings save the public client ID and secret names. Imported reading records and highlights live in the vault and may be copied by your vault sync or backup tools.
 
 Lat.md's implemented-state graph starts in [lat.md/lat.md](lat.md/lat.md). CodeGraph indexes source code; run `codegraph explore "your question"` before locating or reading code and `codegraph sync .` after changes. Lat's generated Codex hooks may need to be trusted through `/hooks`.
 
