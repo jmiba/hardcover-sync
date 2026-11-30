@@ -100,6 +100,10 @@ The plugin requests read access to Hardcover to retrieve your library and book d
 
 Credentials are stored in Obsidian’s secret storage. Imported notes stay in your vault and are included in any sync or backup you use for that vault. The plugin has no telemetry.
 
+To find existing book notes, sync scans local Markdown files for Hardcover IDs and URLs, skipping excluded folders and the selected template. It does not upload your vault’s contents to Hardcover.
+
+On mobile, **Copy sign-in link** writes the authorization link to your clipboard only when you press it. The plugin never reads your clipboard.
+
 ## License
 
 [MIT](LICENSE).

@@ -22,6 +22,8 @@ The local check runs [[eslint.config.mjs|Obsidian's recommended ESLint rules]], 
 
 Synthetic fixtures are imported only by tests. The production plugin always reads from an authenticated Hardcover account; it contains no offline demo mode.
 
+[[src/settings.test.mjs]] verifies that modern and legacy hosts expose the same controls, search definitions do not read the vault or create DOM, metadata changes preserve other mapping values, and polling changes retain validation and scheduling.
+
 ## Navigation
 
 Lat.md documents implemented behaviour in [[lat.md/lat.md]]. CodeGraph indexes source symbols; use it before searching or reading code to locate implementation and callers.
@@ -35,3 +37,7 @@ Releases ship the compiled plugin, manifest, and styles as individual GitHub ass
 [[manifest.json]] declares Obsidian 1.11.5 or later and mobile support. The plugin uses browser APIs and Obsidian APIs at runtime; Node is used only for development and builds. [[README.md]] documents installation, account requirements, and network access.
 
 The current submission assessment and outstanding live checks are maintained in [[docs/community-submission.md]], outside the implemented-state graph.
+
+[[.github/workflows/release.yml]] builds a version tag using pinned actions and Node, runs lint, tests and the production build, and attests the three release assets through GitHub Actions. Dispatches against branches are rejected.
+
+[[scripts/verify-release.mjs]] checks version agreement, allowed runtime imports and release contents, then verifies uploaded asset sizes and SHA-256 digests before the workflow publishes the draft. Lat validation runs locally before tagging.

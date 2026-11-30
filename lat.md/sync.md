@@ -6,7 +6,7 @@ Hardcover supplies reading records from every format, including physical books.
 
 [[src/core.ts#planSync]] matches notes across the vault outside excluded folders by a configured Hardcover book ID or canonical URL and creates missing notes for the three primary reading states.
 
-[[src/main.ts#VaultFolderPicker]] selects the destination and exclusions from existing vault paths. [[src/core.ts#isInFolder]] applies exclusions before book matching reads files, including subfolders. The destination must be outside the exclusions.
+[[src/settings.ts#VaultFolderPicker]] selects the destination and exclusions from existing vault paths. [[src/core.ts#isInFolder]] applies exclusions before book matching reads files, including subfolders. The destination must be outside the exclusions.
 
 Duplicate identities, contradictory identifiers, and occupied destinations produce conflicts. Existing paused, unfinished, or ignored books are updated without creating new notes for those states. Missing remote books never delete local notes.
 
@@ -81,3 +81,9 @@ OAuth credentials stay in Obsidian SecretStorage. Refreshes share an in-flight r
 Polling starts disabled. Concurrent sync operations are rejected, and unloading stops the timer and subsequent note writes. The first successful sync binds the vault to one Hardcover account. Preview and sync both read the authenticated account’s actual library.
 
 Loading saved state retains the account binding, settings, and managed metadata keys. Only settings present in the current defaults are loaded; retired demo and integration settings and Goodreads queue data are discarded on the next save.
+
+## Searchable settings
+
+[[src/settings.ts#HardcoverSettings]] exposes searchable settings on Obsidian 1.13 and later while keeping the same controls available on older supported versions.
+
+Definitions include field IDs and connection aliases for search. Collecting them creates no DOM, reads no vault files, and makes no network requests. Modern hosts refresh through the settings update API; older hosts render the same row definitions through the display fallback. The minimum supported version remains 1.11.5.

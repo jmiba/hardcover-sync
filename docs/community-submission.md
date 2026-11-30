@@ -1,6 +1,6 @@
 # Community submission assessment
 
-Version 0.1.9 prepares the Hardcover-only plugin for Community submission, with user-facing documentation, the built-in book layout, and no offline demo mode. The directory review has not yet run.
+Version 0.2.0 addresses the settings-search warning and adds GitHub build attestations. The directory review of 0.1.9 completed successfully, with warnings and recommendations described below.
 
 ## Submission details
 
@@ -11,11 +11,11 @@ Version 0.1.9 prepares the Hardcover-only plugin for Community submission, with 
 | Plugin ID | `hardcover-sync` |
 | Name | Hardcover Sync |
 | Description | Sync reading lists, ratings, and progress from Hardcover. |
-| Version | `0.1.9` |
+| Version | `0.2.0` |
 | Minimum Obsidian version | `1.11.5` |
 | Platforms | Desktop and mobile |
 | License | MIT |
-| Release | [0.1.9](https://github.com/jmiba/hardcover-sync/releases/tag/0.1.9) |
+| Release | [0.2.0](https://github.com/jmiba/hardcover-sync/releases/tag/0.2.0) |
 | Icon available in repository | `assets/hardcover-sync-icon.png` |
 | Support | [GitHub issues](https://github.com/jmiba/hardcover-sync/issues) |
 
@@ -33,13 +33,23 @@ Hardcover is the source: updates flow into Obsidian, and edits in Obsidian are n
 - Manifest ID `hardcover-sync`, name `Hardcover Sync`, description, author, minimum app version, and mobile flag.
 - Matching package, lockfile, manifest, and release tag versions; release assets `main.js`, `manifest.json`, and `styles.css`.
 - Read-only Hardcover OAuth scopes with PKCE; credentials in Obsidian SecretStorage. A personal token remains available as an alternative.
-- README disclosure of the Hardcover account requirement, Hardcover network requests, external cover images, and vault storage. No client telemetry or automatic plugin updating.
+- README disclosure of the Hardcover account requirement, Hardcover network requests, external cover images, vault storage, local note scanning, and optional sign-in link copying. No client telemetry or automatic plugin updating.
 - Runtime uses Obsidian and browser APIs rather than Node/Electron. The SecretStorage APIs used are available before the declared minimum Obsidian version.
-- Local validation runs ESLint, 28 unit tests, TypeScript compilation, production build, and Lat graph validation.
+- Local validation runs ESLint, 31 unit tests, TypeScript compilation, production build, release packaging checks, and Lat graph validation.
+- Settings support Obsidian's search API on 1.13 and later, with a shared fallback for older supported versions. Lint reports no warnings.
+- A tag-based GitHub Actions workflow builds and attests all three release assets, verifies uploaded checksums, and publishes the release.
 
 ## Confirmed live checks
 
 The user confirmed that mobile sync and the built-in layout work. The mobile platform was not specified in that confirmation; earlier iOS browser sign-in was also confirmed.
+
+Version 0.2.0 loaded successfully in the isolated vault on Obsidian 1.15.1. The settings panel retained its existing connection and mappings, and searching for `hardcover_genres` found and focused the Genres controls.
+
+## Directory scanner findings
+
+The 0.1.9 review passed dependency checks, vault read/write checks, and reproducible build verification; the scanner reproduced `main.js` byte for byte. Its settings-search warning and deprecated display-call recommendations are addressed by 0.2.0. The release workflow supplies the missing build attestations; verify the new release and review results before publication.
+
+The vault-enumeration and clipboard recommendations describe necessary, disclosed capabilities. Sync enumerates local Markdown files to locate existing book notes by Hardcover ID or URL across the vault, skipping exclusions before reading note contents. It does not send those contents to Hardcover. The mobile sign-in modal writes its authorization link to the clipboard only when the user presses **Copy sign-in link**; it never reads the clipboard. Removing either capability would remove existing functionality.
 
 ## Outstanding acceptance checks
 
@@ -47,7 +57,7 @@ The user confirmed that mobile sync and the built-in layout work. The mobile pla
 - Run a live Hardcover preview, initial sync, and repeat sync; verify personal content and existing highlights survive. Synthetic tests cover preservation and repeat planning, but do not replace the live pass.
 - Exercise a live access-token refresh, disconnect/revocation, and reconnect. These paths have automated tests; end-to-end verification remains outstanding.
 - Record Android-specific and multi-vault callback checks separately; the general mobile sync path has been confirmed by the user.
-- Review the directory's automated scanner results once submitted. The current local linter reports one advisory warning: the settings tab does not implement the optional declarative settings-search API.
+- Review the directory's scanner results for 0.2.0, including its attestations. Capability recommendations may remain because note matching and link copying are intentional.
 
 ## Submission route
 
@@ -60,9 +70,9 @@ The user confirmed that mobile sync and the built-in layout work. The mobile pla
 
 The default-branch manifest and matching GitHub release must be available before Submit. Passing local tests or publishing the GitHub release does not publish the directory entry.
 
-The 0.1.9 release includes removal of the offline demo. README-only edits can be committed without incrementing the plugin version; changes to installed plugin files require another rebuilt release.
+The offline demo was removed in 0.1.9. README-only edits can be committed without incrementing the plugin version; changes to installed plugin files require another rebuilt release.
 
-This preparation does not submit the directory entry, attest to the owner’s maintenance commitment, or select Publish. Check directory approval and scanner results in the owner’s account. No live-account test results are inferred from the unit tests.
+The directory entry exists as a draft with a completed 0.1.9 review. Publishing a GitHub release does not select **Publish** for that listing. Check the new scanner results in the owner's account before publishing. No live-account test results are inferred from the unit tests.
 
 ## Official references
 

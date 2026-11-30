@@ -1,0 +1,125 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { buildSync } from 'esbuild';
+
+// Exercise the real settings class with both host APIs, without an Obsidian process.
+const code = buildSync({ entryPoints: ['src/settings.ts'], bundle: true, platform: 'node', format: 'cjs',
+  external: ['obsidian'], write: false }).outputFiles[0].text;
+
+function host() {
+  const rows = [];
+  class Element {
+    isConnected = true;
+    setAttribute() {}
+    empty() { rows.length = 0; }
+    createDiv() { return new Element(); }
+    createEl() { return new Element(); }
+    createSpan() { return new Element(); }
+    addEventListener() {}
+  }
+  class Control {
+    inputEl = new Element();
+    selectEl = new Element();
+    options = {};
+    setValue(value) { this.value = value; return this; }
+    setPlaceholder() { return this; }
+    setDisabled() { return this; }
+    setButtonText(value) { this.label = value; return this; }
+    addOption(value, label) { this.options[value] = label; return this; }
+    onChange(change) { this.change = change; return this; }
+    onClick(click) { this.click = click; return this; }
+  }
+  class Setting {
+    settingEl = new Element();
+    controlEl = new Element();
+    controls = [];
+    constructor() { rows.push(this); }
+    setName(name) { this.name = name; return this; }
+    setDesc(desc) { this.desc = desc; return this; }
+    setClass() { return this; }
+    setHeading() { return this; }
+    addControl(callback) { const control = new Control(); this.controls.push(control); callback(control); return this; }
+    addText(callback) { return this.addControl(callback); }
+    addDropdown(callback) { return this.addControl(callback); }
+    addToggle(callback) { return this.addControl(callback); }
+    addButton(callback) { return this.addControl(callback); }
+    addComponent(callback) { callback(new Element()); return this; }
+  }
+  class PluginSettingTab {
+    constructor(app) { this.app = app; this.containerEl = new Element(); }
+  }
+  const module = { exports: {} };
+  const context = { module, require: name => {
+    assert.equal(name, 'obsidian');
+    return { App: class {}, FuzzySuggestModal: class {}, PluginSettingTab, Setting, SecretComponent: Control,
+      Notice: class {}, setIcon() {} };
+  } };
+  vm.runInNewContext(code, context);
+  let saves = 0, schedules = 0, updates = 0;
+  const plugin = { config: { authMethod: 'oauth', oauthClientId: '', tokenSecret: 'token-name', folder: 'Books', excludedFolders: [],
+    templatePath: '', templateEngine: 'markdown', polling: false, intervalMinutes: 30,
+    fields: { id: 'hardcover_id', url: 'hardcover_url' }, metadataLayout: {} }, hardcoverConnected: false,
+    save: async () => { saves++; }, schedule: () => { schedules++; } };
+  const tab = new module.exports.HardcoverSettings({ vault: {
+    getAllFolders() { throw new Error('Indexing definitions must not enumerate files.'); }
+  } }, plugin);
+  function modernRender() {
+    rows.length = 0;
+    for (const definition of tab.getSettingDefinitions()) {
+      if (definition.type === 'group') {
+        new Setting().setName(definition.heading).setHeading();
+        for (const item of definition.items) render(item);
+      } else render(definition);
+    }
+  }
+  function render(definition) {
+    const setting = new Setting().setName(definition.name);
+    definition.render?.(setting);
+  }
+  return { tab, plugin, rows, modernRender, counts: () => ({ saves, schedules, updates }),
+    enableModern() { tab.update = () => { updates++; modernRender(); }; } };
+}
+
+test('settings definitions are cheap to index and expose connection and per-field search terms', () => {
+  const h = host();
+  const definitions = h.tab.getSettingDefinitions();
+  assert.equal(h.rows.length, 0);
+  assert.ok(definitions.find(item => item.name === 'Hardcover connection').aliases.includes('Custom OAuth client ID'));
+  const metadata = definitions.find(item => item.heading === 'Book metadata');
+  assert.ok(metadata.items.find(item => item.name === 'Genres').aliases.includes('hardcover_genres'));
+  assert.ok(metadata.items.find(item => item.name === 'Description').aliases.includes('Description YAML property name'));
+});
+
+test('legacy and modern settings render the same controls and use the correct refresh API', () => {
+  const h = host();
+  h.tab.display();
+  const legacy = h.rows.filter(row => row.name !== 'Book metadata').map(row => [row.name, row.controls.length]);
+  h.modernRender();
+  const modern = h.rows.filter(row => !['Book metadata', 'Field placement'].includes(row.name)).map(row => [row.name, row.controls.length]);
+  assert.deepEqual(modern, legacy);
+  h.tab.refreshIfOpen();
+  assert.equal(h.counts().updates, 0);
+  h.enableModern();
+  h.tab.refreshIfOpen();
+  assert.equal(h.counts().updates, 1);
+});
+
+test('search-rendered metadata controls preserve placement when renaming and persist polling changes', () => {
+  const h = host();
+  h.modernRender();
+  const genres = h.rows.find(row => row.name === 'Genres');
+  genres.controls[0].change('both');
+  genres.controls[1].change(' categories ');
+  assert.equal(h.plugin.config.metadataLayout.hardcover_genres.placement, 'both');
+  assert.equal(h.plugin.config.metadataLayout.hardcover_genres.name, 'categories');
+  h.rows.find(row => row.name === 'Poll while Obsidian is open').controls[0].change(true);
+  const interval = h.rows.find(row => row.name === 'Polling interval (minutes)').controls[0];
+  interval.change('4');
+  assert.equal(h.plugin.config.intervalMinutes, 30);
+  interval.change('10');
+  assert.equal(h.plugin.config.intervalMinutes, 10);
+  assert.equal(h.plugin.config.polling, true);
+  assert.equal(h.counts().saves, 4);
+  assert.equal(h.counts().schedules, 2);
+});

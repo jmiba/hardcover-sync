@@ -1,6 +1,6 @@
 import {
-  App, FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, SecretComponent, Setting,
-  TFile, editorLivePreviewField, requestUrl, setIcon
+  App, Modal, Notice, Platform, Plugin,
+  TFile, editorLivePreviewField, requestUrl
 } from 'obsidian';
 import { HardcoverClient } from './api.ts';
 import type { Http } from './api.ts';
@@ -11,12 +11,13 @@ import {
 import type { Fields, Note } from './core.ts';
 import { frontmatter, prepareBookTemplate, renderBookNote, scanBookNote } from './book-template.ts';
 import type { TemplateEngine } from './book-template.ts';
-import { BOOK_FIELDS, DEFAULT_METADATA_LAYOUT, defaultBookTemplate, legacyProperty, planBookLayout, resolveLayout, writesYaml } from './book-layout.ts';
-import type { BookField, LayoutSettings, ManagedKeys, Placement } from './book-layout.ts';
+import { DEFAULT_METADATA_LAYOUT, defaultBookTemplate, planBookLayout, resolveLayout, writesYaml } from './book-layout.ts';
+import type { LayoutSettings, ManagedKeys } from './book-layout.ts';
 import { TemplateBookContext } from './template-book.ts';
 import type { TemplateBook, TemplateFiles } from './template-book.ts';
 import { hideSyncMarkers } from './preview-markers.ts';
 import { HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId } from './oauth.ts';
+import { HardcoverSettings } from './settings.ts';
 
 interface Settings {
   tokenSecret: string; folder: string; polling: boolean; intervalMinutes: number;
@@ -87,16 +88,6 @@ class HardcoverSignInModal extends Modal {
 
   onClose(): void { this.contentEl.empty(); }
 }
-class VaultFolderPicker extends FuzzySuggestModal<string> {
-  constructor(app: App, placeholder: string, private readonly folders: string[], private readonly choose: (path: string) => void) {
-    super(app);
-    this.setPlaceholder(placeholder);
-  }
-  getItems(): string[] { return this.folders; }
-  getItemText(path: string): string { return path; }
-  onChooseItem(path: string): void { this.choose(path); }
-}
-
 function invalidYamlReports(notes: Note[]): string[] {
   return notes.filter(note => note.invalidFrontmatter !== undefined).map(note => 'Skipped invalid YAML: ' + note.path);
 }
@@ -355,145 +346,5 @@ export default class HardcoverSync extends Plugin {
   private fail(error: unknown): void {
     this.status.setText('Hardcover: needs attention');
     new Notice(error instanceof Error ? error.message : 'Hardcover Sync failed.');
-  }
-}
-
-class HardcoverSettings extends PluginSettingTab {
-  constructor(app: App, private readonly plugin: HardcoverSync) { super(app, plugin); }
-  refreshIfOpen(): void { if (this.containerEl.isConnected) this.display(); }
-  private pickFolder(placeholder: string, include: (path: string) => boolean, choose: (path: string) => void): void {
-    const folders = this.app.vault.getAllFolders().map(folder => folder.path).filter(include);
-    folders.sort((a, b) => a.localeCompare(b));
-    new VaultFolderPicker(this.app, placeholder, folders, choose).open();
-  }
-  display(): void {
-    const el = this.containerEl; el.empty(); const settings = this.plugin.config;
-    const save = () => { void this.plugin.save().catch(() => new Notice('Could not save Hardcover Sync settings.')); };
-    const connection = new Setting(el).setName('Hardcover connection').setClass('hardcover-sync-connection');
-    const options = connection.settingEl.createDiv({ cls: 'hardcover-sync-connection-options' });
-    const renderConnectionOptions = () => {
-      options.empty();
-      if (settings.authMethod === 'token') {
-        new Setting(options).setName('Hardcover token')
-          .setDesc('Select the personal API token you saved in Obsidian.')
-          .addComponent(container => new SecretComponent(this.app, container).setValue(settings.tokenSecret).onChange(value => {
-            settings.tokenSecret = value ?? '';
-            save();
-          }));
-        return;
-      }
-      const connected = this.plugin.hardcoverConnected;
-      new Setting(options).setName(connected ? 'Connected on this device' : 'Approve read access in your browser')
-        .addButton(button => button.setButtonText(connected ? 'Disconnect' : 'Connect').onClick(() => {
-          if (connected) void this.plugin.disconnectHardcover().then(() => this.refreshIfOpen());
-          else void this.plugin.startHardcoverSignIn();
-        }));
-      const advanced = options.createEl('details', { cls: 'hardcover-sync-advanced-oauth' });
-      advanced.createEl('summary', { text: 'Advanced OAuth settings' });
-      const customClientLabel = 'Custom OAuth client ID (optional)';
-      new Setting(advanced).setName(customClientLabel)
-        .setDesc('Leave blank to use the built-in app. Enter an ID only if you registered your own Hardcover app.')
-        .addText(control => {
-          control.inputEl.setAttribute('aria-label', customClientLabel);
-          control.setPlaceholder('Built-in client ID').setValue(settings.oauthClientId).setDisabled(connected).onChange(value => {
-            settings.oauthClientId = value.trim();
-            save();
-          });
-        });
-    };
-    connection.addDropdown(control => {
-      control.selectEl.setAttribute('aria-label', 'Hardcover authentication method');
-      control.addOption('oauth', 'Sign in with Hardcover').addOption('token', 'Personal API token')
-        .setValue(settings.authMethod).onChange(value => {
-          settings.authMethod = value === 'token' ? 'token' : 'oauth';
-          save();
-          renderConnectionOptions();
-        });
-    });
-    renderConnectionOptions();
-    new Setting(el).setName('Book folder')
-      .setDesc('Create missing book notes and Reading lists.md here. Choose an existing folder or enter a new path.')
-      .addText(control => {
-        control.inputEl.setAttribute('aria-label', 'Book folder path');
-        control.setValue(settings.folder).onChange(value => { settings.folder = value; save(); });
-      })
-      .addButton(button => button.setButtonText('Choose folder').onClick(() => {
-        this.pickFolder('Choose the book folder', path =>
-          !settings.excludedFolders.some(folder => isInFolder(path, folder)), path => {
-          settings.folder = path;
-          save();
-          this.display();
-        });
-      }));
-    const exclusions = new Setting(el).setName('Excluded folders').setClass('hardcover-sync-exclusions')
-      .setDesc('Skip these folders and their subfolders. Elsewhere, existing book notes match by Hardcover ID or URL.')
-      .addButton(button => button.setButtonText('Add folder').onClick(() => {
-        const bookFolder = settings.folder.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-        this.pickFolder('Choose a folder to exclude', path =>
-          !isInFolder(bookFolder, path) && !settings.excludedFolders.some(folder => isInFolder(path, folder)), path => {
-          settings.excludedFolders = [...settings.excludedFolders, path];
-          save();
-          addExcludedFolder(path);
-        });
-      }));
-    const excludedList = exclusions.settingEl.createEl('ul', {
-      cls: 'hardcover-sync-excluded-folders',
-      attr: { 'aria-label': 'Excluded folder paths' }
-    });
-    function addExcludedFolder(folder: string): void {
-      const item = excludedList.createEl('li');
-      item.createSpan({ cls: 'hardcover-sync-excluded-path', text: folder });
-      const label = 'Remove exclusion for ' + folder;
-      const remove = item.createEl('button', {
-        cls: 'clickable-icon hardcover-sync-remove-exclusion',
-        attr: { type: 'button', 'aria-label': label, title: label }
-      });
-      setIcon(remove, 'trash-2');
-      remove.addEventListener('click', () => {
-        settings.excludedFolders = settings.excludedFolders.filter(path => path !== folder);
-        save();
-        const nearby = item.nextElementSibling ?? item.previousElementSibling;
-        item.remove();
-        (nearby?.querySelector('button') ?? exclusions.controlEl.querySelector('button'))?.focus();
-      });
-    }
-    for (const folder of settings.excludedFolders) addExcludedFolder(folder);
-    new Setting(el).setName('Book template file')
-      .setDesc('Vault-relative Markdown file for new notes. Leave blank for the built-in layout in plain Markdown mode.')
-      .addText(control => control.setPlaceholder('Templates/Book.md').setValue(settings.templatePath).onChange(value => {
-        settings.templatePath = value.trim();
-        save();
-      }));
-    new Setting(el).setName('Book template engine')
-      .setDesc('Plain Markdown copies the template. Templater runs its commands when creating the note.')
-      .addDropdown(control => control.addOption('markdown', 'Plain Markdown').addOption('templater', 'Templater')
-        .setValue(settings.templateEngine).onChange(value => {
-          settings.templateEngine = value === 'templater' ? 'templater' : 'markdown';
-          save();
-        }));
-    new Setting(el).setName('Poll while Obsidian is open').setDesc('Off by default. Manual sync is always available.').addToggle(c => c.setValue(settings.polling).onChange(value => { settings.polling = value; this.plugin.schedule(); save(); }));
-    new Setting(el).setName('Polling interval (minutes)').setDesc('Minimum 5 minutes; polling stops when the plugin unloads.').addText(c => c.setValue(String(settings.intervalMinutes)).onChange(value => {
-      const n = Number(value); if (Number.isFinite(n) && n >= 5) { settings.intervalMinutes = n; this.plugin.schedule(); save(); }
-    }));
-    new Setting(el).setName('Book metadata').setHeading()
-      .setDesc(`The book ID stays in YAML as ${settings.fields.id}. Placeholder only keeps a field out of YAML and displays it wherever you add its placeholder.`);
-    for (const field of Object.keys(BOOK_FIELDS) as BookField[]) {
-      const current = settings.metadataLayout[field] ?? { placement: 'yaml' as const };
-      new Setting(el).setName(BOOK_FIELDS[field])
-        .setDesc(`<!-- hardcover-sync:field ${field} -->`)
-        .addDropdown(control => control.addOption('yaml', 'YAML').addOption('body', 'Note body')
-          .addOption('both', 'YAML and note body').addOption('off', 'Placeholder only')
-          .setValue(current.placement).onChange(value => {
-            settings.metadataLayout[field] = { ...settings.metadataLayout[field], placement: value as Placement };
-            save();
-          }))
-        .addText(control => {
-          control.inputEl.setAttribute('aria-label', BOOK_FIELDS[field] + ' YAML property name');
-          control.setPlaceholder(legacyProperty(field, settings.fields)).setValue(current.name ?? '').onChange(value => {
-            settings.metadataLayout[field] = { placement: 'yaml', ...settings.metadataLayout[field], name: value.trim() };
-            save();
-          });
-        });
-    }
   }
 }
