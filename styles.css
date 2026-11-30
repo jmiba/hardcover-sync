@@ -2,6 +2,28 @@
 .hardcover-sync-preview li { margin-bottom: 0.4em; }
 .markdown-source-view.is-live-preview .cm-line.hardcover-sync-marker-line { display: none; }
 
+.hardcover-sync-advanced-oauth {
+  margin-block: var(--size-4-2);
+}
+
+.hardcover-sync-advanced-oauth > summary {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+.hardcover-sync-sign-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2) var(--size-4-4);
+}
+
+.hardcover-sync-sign-in-link {
+  width: 100%;
+  margin-block-start: var(--size-4-3);
+}
+
 .setting-item.hardcover-sync-exclusions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

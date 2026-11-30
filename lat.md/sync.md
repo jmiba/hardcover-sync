@@ -62,6 +62,8 @@ OAuth credentials stay in Obsidian SecretStorage. Refreshes share an in-flight r
 
 [[src/oauth.ts#resolveOAuthClientId]] supplies the built-in public registration unless the vault specifies a custom client ID.
 
+[[src/main.ts#HardcoverSignInModal]] gives mobile users a direct authorization link and a way to copy it into their browser after PKCE setup.
+
 [[src/main.ts#HardcoverSync]] verifies the account against the vault's existing binding before storing OAuth credentials. The sync client retries an unauthorized OAuth request once with a refreshed token. Existing personal-token configurations retain their authentication method.
 
 ## Highlights

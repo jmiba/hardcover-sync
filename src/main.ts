@@ -1,5 +1,5 @@
 import {
-  App, FuzzySuggestModal, Modal, Notice, Plugin, PluginSettingTab, SecretComponent, Setting, SuggestModal,
+  App, FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, SecretComponent, Setting, SuggestModal,
   TFile, editorLivePreviewField, requestUrl, setIcon
 } from 'obsidian';
 import { HardcoverClient, NextcloudClient } from './api.ts';
@@ -50,6 +50,46 @@ class ReportModal extends Modal {
   }
   onClose(): void { this.contentEl.empty(); }
 }
+
+class HardcoverSignInModal extends Modal {
+  constructor(app: App, private readonly url: string) { super(app); }
+
+  onOpen(): void {
+    this.setTitle('Connect to Hardcover');
+    this.contentEl.createEl('p', {
+      text: 'Open Hardcover in your browser, approve read access, and allow the browser to return to this vault.'
+    });
+    const actions = this.contentEl.createDiv({ cls: 'hardcover-sync-sign-in-actions' });
+    actions.createEl('a', {
+      href: this.url, text: 'Open Hardcover in browser', cls: 'external-link',
+      attr: { target: '_blank', rel: 'noopener noreferrer' }
+    });
+    const copy = actions.createEl('button', { text: 'Copy sign-in link', attr: { type: 'button' } });
+    const manual = this.contentEl.createEl('input', {
+      cls: 'hardcover-sync-sign-in-link',
+      attr: { type: 'text', readonly: '', 'aria-label': 'Hardcover sign-in link' }
+    });
+    manual.hidden = true;
+    manual.value = this.url;
+    copy.addEventListener('click', () => {
+      void this.copyLink(manual);
+    });
+  }
+
+  private async copyLink(manual: HTMLInputElement): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.url);
+      new Notice('Sign-in link copied. Paste it into your browser.');
+    } catch {
+      manual.hidden = false;
+      manual.focus();
+      manual.select();
+      new Notice('Copy the selected sign-in link and paste it into your browser.');
+    }
+  }
+
+  onClose(): void { this.contentEl.empty(); }
+}
 class CloudNotePicker extends SuggestModal<{ id: number; title: string }> {
   constructor(app: App, private readonly notes: { id: number; title: string }[], private readonly choose: (id: number) => void) { super(app); this.setPlaceholder('Choose the KOReader export for this book'); }
   getSuggestions(query: string) { return this.notes.filter(n => n.title.toLocaleLowerCase().includes(query.toLocaleLowerCase())); }
@@ -82,6 +122,7 @@ export default class HardcoverSync extends Plugin {
     }
   );
   private settingsTab?: HardcoverSettings;
+  private signInModal?: HardcoverSignInModal;
   state: State = { settings: { ...DEFAULTS, fields: { ...DEFAULT_FIELDS }, metadataLayout: {} }, userId: null, baseline: {}, pending: [], managedKeys: {} };
   private busy = false;
   private stopping = false;
@@ -117,6 +158,7 @@ export default class HardcoverSync extends Plugin {
   onunload(): void {
     this.stopping = true;
     this.oauth.cancel();
+    this.signInModal?.close();
     if (this.timer !== undefined) window.clearInterval(this.timer);
   }
   async save(): Promise<void> {
@@ -160,8 +202,14 @@ export default class HardcoverSync extends Plugin {
       await this.save();
       const url = await this.oauth.begin(resolveOAuthClientId(this.config.oauthClientId));
       this.assertRunning();
-      window.open(url, '_blank', 'noopener,noreferrer');
-      new Notice('Complete sign-in in your browser, then return to this vault.');
+      if (Platform.isMobileApp) {
+        this.signInModal?.close();
+        this.signInModal = new HardcoverSignInModal(this.app, url);
+        this.signInModal.open();
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        new Notice('Complete sign-in in your browser, then return to this vault.');
+      }
     } catch (error) {
       this.oauth.cancel();
       this.fail(error);
@@ -173,6 +221,7 @@ export default class HardcoverSync extends Plugin {
     try {
       const session = await this.oauth.complete(params);
       if (!session) return;
+      this.signInModal?.close();
       try {
         const userId = await new HardcoverClient(http, session.accessToken).viewer();
         this.assertRunning();
@@ -190,7 +239,10 @@ export default class HardcoverSync extends Plugin {
       this.status.setText('Hardcover: connected');
       new Notice('Hardcover connected. Run Preview reading note changes to check the import.');
       this.settingsTab?.refreshIfOpen();
-    } catch (error) { this.fail(error); }
+    } catch (error) {
+      this.signInModal?.close();
+      this.fail(error);
+    }
     finally { this.busy = false; }
   }
   async disconnectHardcover(): Promise<void> {
@@ -416,16 +468,23 @@ class HardcoverSettings extends PluginSettingTab {
       new Setting(el).setName('Hardcover token').setDesc('Select the personal API token you saved in Obsidian.').addComponent(container => new SecretComponent(this.app, container).setValue(settings.tokenSecret).onChange(value => { settings.tokenSecret = value ?? ''; save(); }));
     } else {
       const connected = this.plugin.hardcoverConnected;
-      new Setting(el).setName('Hardcover OAuth client ID').setDesc('Leave blank to use the built-in Hardcover Sync app.')
-        .addText(control => control.setPlaceholder('Built-in client ID').setValue(settings.oauthClientId).setDisabled(connected).onChange(value => {
-          settings.oauthClientId = value.trim();
-          save();
-        }));
       new Setting(el).setName('Hardcover connection').setDesc(connected ? 'Connected on this device.' : 'Sign in and approve read access in your browser.')
         .addButton(button => button.setButtonText(connected ? 'Disconnect' : 'Connect').onClick(() => {
           if (connected) void this.plugin.disconnectHardcover().then(() => this.refreshIfOpen());
           else void this.plugin.startHardcoverSignIn();
         }));
+      const advanced = el.createEl('details', { cls: 'hardcover-sync-advanced-oauth' });
+      advanced.createEl('summary', { text: 'Advanced OAuth settings' });
+      const customClientLabel = 'Custom OAuth client ID (optional)';
+      new Setting(advanced).setName(customClientLabel)
+        .setDesc('Leave blank to use the built-in app. Enter an ID only if you registered your own Hardcover app.')
+        .addText(control => {
+          control.inputEl.setAttribute('aria-label', customClientLabel);
+          control.setPlaceholder('Built-in client ID').setValue(settings.oauthClientId).setDisabled(connected).onChange(value => {
+            settings.oauthClientId = value.trim();
+            save();
+          });
+        });
     }
     new Setting(el).setName('Book folder')
       .setDesc('Create missing book notes and Reading lists.md here. Choose an existing folder or enter a new path.')

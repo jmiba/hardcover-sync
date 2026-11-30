@@ -19,13 +19,13 @@ The isolated vault lives in `.dev-vault/` inside this repository and is ignored 
 ## Live reading sync
 
 1. In the dev vault, disable **Offline demo** in Hardcover Sync settings.
-2. Choose **Sign in with Hardcover** under **Hardcover authentication** and click **Connect**. Approve read access in the browser and allow it to return to Obsidian. Keep the same vault open until it shows **Connected**. Existing personal-token setups can continue to use **Personal API token**.
+2. Choose **Sign in with Hardcover** under **Hardcover authentication** and click **Connect**. On mobile, tap **Open Hardcover in browser**. If the browser stays closed, tap **Copy sign-in link** and paste it into your browser. Approve read access and allow the browser to return to Obsidian. Keep the same vault open until it shows **Connected**. Existing personal-token setups can continue to use **Personal API token**.
 3. Choose a destination folder and run **Preview reading note changes**.
 4. Run **Sync reading records now**. Optionally enable polling while Obsidian is open.
 
 ### Use your own Hardcover OAuth app
 
-Hardcover Sync has a built-in public client ID. To use your own app registration, create a **Mobile, desktop, or CLI** app in [Hardcover Developer Apps](https://hardcover.app/account/developer-apps/new). Use `obsidian://hardcover-sync-auth` as the exact redirect URI and leave Device Authorization Grant off. Allow `read:me:content`, `read:library`, and `read:catalog:data`. Enter the resulting public client ID in Hardcover Sync settings. See the [native OAuth guide](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/OAuth/Getting-Started-Device.mdx).
+Hardcover Sync has a built-in public client ID. To use your own app registration, create a **Mobile, desktop, or CLI** app in [Hardcover Developer Apps](https://hardcover.app/account/developer-apps/new). Use `obsidian://hardcover-sync-auth` as the exact redirect URI and leave Device Authorization Grant off. Allow `read:me:content`, `read:library`, and `read:catalog:data`. Enter the resulting public client ID under **Advanced OAuth settings**. See the [native OAuth guide](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/OAuth/Getting-Started-Device.mdx).
 
 An existing note can contain either:
 

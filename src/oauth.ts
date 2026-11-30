@@ -57,7 +57,9 @@ export class HardcoverOAuth {
   }
 
   async begin(clientId: string): Promise<string> {
-    if (!/^[A-Za-z0-9._~-]+$/.test(clientId)) throw new Error('Enter the public Hardcover OAuth client ID.');
+    if (!/^[A-Za-z0-9._~-]+$/.test(clientId)) {
+      throw new Error('The custom Hardcover client ID is invalid. Clear it in Advanced OAuth settings to use the built-in app.');
+    }
     const pending = { clientId, verifier: randomValue(), state: randomValue(), expiresAt: this.now() + 600_000 };
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pending.verifier));
     this.pending = pending;
