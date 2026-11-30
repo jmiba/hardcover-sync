@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { hideSyncMarkers } from './preview-markers.ts';
 import { DEFAULT_FIELDS, bookProperties, canonicalUrl, isInFolder, planSync, vaultPath } from './core.ts';
-import { DEMO_BOOKS } from './demo.ts';
+import { TEST_BOOKS } from './test-fixtures.ts';
 import type { Frontmatter } from './core.ts';
 import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, DEFAULT_METADATA_LAYOUT, bookOutput, defaultBookTemplate, planBookLayout, renderBookBody, resolveLayout } from './book-layout.ts';
 import type { BookField, LayoutSettings } from './book-layout.ts';
@@ -35,7 +35,7 @@ void test('Live Preview hides only standalone Hardcover markers and Source mode 
 });
 
 void test('Templater receives the current book only during creation of the matching note', async () => {
-  const book = DEMO_BOOKS[0];
+  const book = TEST_BOOKS[0];
   const context = new TemplateBookContext();
   const config = { template_file: { path: 'Templates/Book.md' }, target_file: { path: 'Books/New.md' } };
   assert.throws(() => context.get(config), /only while Hardcover Sync is creating/);
@@ -58,7 +58,7 @@ void test('Templater receives the current book only during creation of the match
 });
 
 void test('the built-in book template matches the requested layout and preserves later personal writing', () => {
-  const book = { ...DEMO_BOOKS[0], catalog: { ...DEMO_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
+  const book = { ...TEST_BOOKS[0], catalog: { ...TEST_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
   const layout = resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS);
   const output = bookOutput(book, DEFAULT_FIELDS, layout);
   const body = renderBookBody(defaultBookTemplate(book), output);
@@ -79,7 +79,7 @@ void test('the built-in book template matches the requested layout and preserves
 });
 
 void test('default YAML duplicates displayed metadata including genres but leaves description body-only', () => {
-  const book = { ...DEMO_BOOKS[0], catalog: { ...DEMO_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
+  const book = { ...TEST_BOOKS[0], catalog: { ...TEST_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
   const output = bookOutput(book, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS));
   const expected = bookProperties(book, DEFAULT_FIELDS);
   delete expected.hardcover_description;
@@ -94,7 +94,7 @@ void test('default YAML duplicates displayed metadata including genres but leave
 });
 
 void test('the built-in book template omits absent subtitles and keeps empty field slots for later metadata', () => {
-  const book = DEMO_BOOKS[1];
+  const book = TEST_BOOKS[1];
   const template = defaultBookTemplate(book);
   assert.ok(!template.includes('\n## \n'));
   assert.ok(!template.includes('null'));
@@ -108,7 +108,7 @@ void test('the built-in book template omits absent subtitles and keeps empty fie
 });
 
 void test('book metadata can move out of YAML and aliases can be renamed repeatedly', () => {
-  const book = DEMO_BOOKS[0];
+  const book = TEST_BOOKS[0];
   const path = 'Existing.md';
   const body = 'My introduction\n\n' + BOOK_INFO_PLACEHOLDER + '\n\nMy ending\n';
   const note = { path, body, frontmatter: { ...bookProperties(book, DEFAULT_FIELDS), tags: ['mine'] } };
@@ -141,8 +141,8 @@ void test('book metadata can move out of YAML and aliases can be renamed repeate
 
 void test('individual body placeholders refresh in place without copying fields to YAML or the shared section', () => {
   const book = {
-    ...DEMO_BOOKS[0],
-    catalog: { ...DEMO_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg', description: null }
+    ...TEST_BOOKS[0],
+    catalog: { ...TEST_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg', description: null }
   };
   const layout = resolveLayout({
     hardcover_cover_url: { placement: 'off' },
@@ -182,7 +182,7 @@ void test('individual body placeholders refresh in place without copying fields 
 });
 
 void test('field blocks remove their old padding and leave one Markdown paragraph break around nearby headings', () => {
-  const output = bookOutput(DEMO_BOOKS[0], DEFAULT_FIELDS, []);
+  const output = bookOutput(TEST_BOOKS[0], DEFAULT_FIELDS, []);
   const source = [
     '## Subtitle', '', '', '<!-- hardcover-sync:field:start hardcover_authors -->', '',
     'Example Author', '', '<!-- hardcover-sync:field:end hardcover_authors -->',
@@ -198,7 +198,7 @@ void test('field blocks remove their old padding and leave one Markdown paragrap
 });
 
 void test('YAML and body placement adds a cover to existing notes and respects individual template placement', () => {
-  const book = { ...DEMO_BOOKS[0], catalog: { ...DEMO_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
+  const book = { ...TEST_BOOKS[0], catalog: { ...TEST_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
   const layout = resolveLayout({
     hardcover_cover_url: { placement: 'both', name: 'image' },
     hardcover_authors: { placement: 'both', name: 'authors' }
@@ -215,7 +215,7 @@ void test('YAML and body placement adds a cover to existing notes and respects i
 });
 
 void test('metadata placement recognizes a renamed URL and rejects colliding names or damaged markers', () => {
-  const book = DEMO_BOOKS[0];
+  const book = TEST_BOOKS[0];
   const note = { path: 'URL only.md', frontmatter: { source: `https://hardcover.app/books/${book.slug}` },
     body: '<!-- hardcover-sync:book-info:start -->\nMy writing' };
   const layout = resolveLayout({ hardcover_url: { placement: 'yaml', name: 'source' } }, DEFAULT_FIELDS);
@@ -229,26 +229,26 @@ void test('metadata placement recognizes a renamed URL and rejects colliding nam
 });
 
 void test('IDs find moved notes; authoritative properties update without replacing personal metadata', () => {
-  const note = { path: 'Elsewhere/my title.md', frontmatter: { hardcover_id: String(DEMO_BOOKS[0].id), personal: 'retain' } };
-  const plan = planSync(DEMO_BOOKS, [note], 'Books');
+  const note = { path: 'Elsewhere/my title.md', frontmatter: { hardcover_id: String(TEST_BOOKS[0].id), personal: 'retain' } };
+  const plan = planSync(TEST_BOOKS, [note], 'Books');
   assert.equal(plan[0].path, note.path); assert.equal(plan[0].kind, 'update');
-  const result: Frontmatter = { ...note.frontmatter, ...bookProperties(DEMO_BOOKS[0], DEFAULT_FIELDS) };
+  const result: Frontmatter = { ...note.frontmatter, ...bookProperties(TEST_BOOKS[0], DEFAULT_FIELDS) };
   assert.equal(result.personal, 'retain'); assert.equal(result.hardcover_status, 'read');
-  assert.equal(planSync(DEMO_BOOKS, [{ path: note.path, frontmatter: result }], 'Books')[0].kind, 'unchanged');
+  assert.equal(planSync(TEST_BOOKS, [{ path: note.path, frontmatter: result }], 'Books')[0].kind, 'unchanged');
 });
 
 void test('invalid YAML allows unrelated book sync and protects occupied paths and possible matches', () => {
-  const [read, reading] = DEMO_BOOKS;
+  const [read, reading] = TEST_BOOKS;
   const broken = { path: 'Archive/Clipping.md', frontmatter: {}, invalidFrontmatter: 'Title: "A clipped article' };
   const linked = { path: 'Elsewhere/A book.md', frontmatter: { hardcover_id: read.id } };
-  const actions = planSync(DEMO_BOOKS, [broken, linked], 'Books');
+  const actions = planSync(TEST_BOOKS, [broken, linked], 'Books');
   assert.deepEqual(actions.map(action => action.kind), ['update', 'create', 'create']);
   const [, , wantedAction] = actions;
   const occupied = { ...broken, path: wantedAction.path };
   const moved = { ...broken, invalidFrontmatter: broken.invalidFrontmatter + '\nhardcover_id: ' + reading.id };
   const byUrl = { ...broken, invalidFrontmatter: broken.invalidFrontmatter + '\nsource: https://hardcover.app/books/' + reading.slug };
   for (const possibleMatch of [moved, byUrl]) {
-    const [, readingConflict, wantedConflict] = planSync(DEMO_BOOKS, [linked, occupied, possibleMatch], 'Books');
+    const [, readingConflict, wantedConflict] = planSync(TEST_BOOKS, [linked, occupied, possibleMatch], 'Books');
     assert.equal(readingConflict.kind, 'conflict');
     assert.equal(readingConflict.path, possibleMatch.path);
     assert.equal(wantedConflict.kind, 'conflict');
@@ -256,18 +256,18 @@ void test('invalid YAML allows unrelated book sync and protects occupied paths a
   }
 });
 void test('URL-only notes match canonical Hardcover URLs; hostile hosts do not', () => {
-  const book = DEMO_BOOKS[0];
+  const book = TEST_BOOKS[0];
   assert.equal(planSync([book], [{ path: 'book.md', frontmatter: { hardcover_url: `https://hardcover.app/books/${book.slug}/?tracking=1` } }], 'Books')[0].kind, 'update');
   assert.equal(canonicalUrl(`https://hardcover.app.evil.test/books/${book.slug}`), undefined);
   assert.equal(canonicalUrl(`https://user:password@hardcover.app/books/${book.slug}`), undefined);
 });
 void test('duplicate IDs and contradicting IDs/URLs are conflicts', () => {
-  const [a, b] = DEMO_BOOKS;
+  const [a, b] = TEST_BOOKS;
   assert.equal(planSync([a], [1, 2].map(i => ({ path: `${i}.md`, frontmatter: { hardcover_id: a.id } })), 'Books')[0].kind, 'conflict');
   assert.equal(planSync([a, b], [{ path: 'mixed.md', frontmatter: { hardcover_id: a.id, hardcover_url: `https://hardcover.app/books/${b.slug}` } }], 'Books').every(a => a.kind === 'conflict'), true);
 });
 void test('removed ratings and stars clear values, and paused books update existing notes only', () => {
-  const book = { ...DEMO_BOOKS[0], status: 4, rating: null, starred: false };
+  const book = { ...TEST_BOOKS[0], status: 4, rating: null, starred: false };
   assert.equal(planSync([book], [], 'Books')[0].kind, 'unchanged');
   const action = planSync([book], [{ path: 'book.md', frontmatter: { hardcover_id: book.id, hardcover_rating: 5, hardcover_starred: true } }], 'Books')[0];
   assert.equal(action.kind, 'update');
@@ -282,12 +282,12 @@ void test('folder exclusions include nested notes while preserving similarly nam
 });
 void test('unsafe paths and duplicate/reserved property mappings are rejected', () => {
   for (const path of ['../notes', '/tmp/books', 'Books/.obsidian', 'Books/../notes']) assert.throws(() => vaultPath(path));
-  assert.throws(() => planSync(DEMO_BOOKS, [], 'Books', { ...DEFAULT_FIELDS, rating: 'hardcover_status' }));
-  assert.throws(() => planSync(DEMO_BOOKS, [], 'Books', { ...DEFAULT_FIELDS, id: '__proto__' }));
+  assert.throws(() => planSync(TEST_BOOKS, [], 'Books', { ...DEFAULT_FIELDS, rating: 'hardcover_status' }));
+  assert.throws(() => planSync(TEST_BOOKS, [], 'Books', { ...DEFAULT_FIELDS, id: '__proto__' }));
 });
 
 void test('reading sync preserves previously imported highlights and their legacy link', () => {
-  const book = DEMO_BOOKS[0];
+  const book = TEST_BOOKS[0];
   const highlights = '<!-- hardcover-sync:highlights:start -->\n## Kindle highlights\n\n> My saved quote\n<!-- hardcover-sync:highlights:end -->';
   const note = { path: 'Existing.md', body: '# My book\n\n' + highlights + '\n\nMy thoughts.\n',
     frontmatter: { hardcover_id: book.id, nextcloud_note_id: 42 } };

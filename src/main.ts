@@ -9,7 +9,6 @@ import {
   renderLists, validateFields, vaultPath
 } from './core.ts';
 import type { Fields, Note } from './core.ts';
-import { DEMO_BOOKS } from './demo.ts';
 import { frontmatter, prepareBookTemplate, renderBookNote, scanBookNote } from './book-template.ts';
 import type { TemplateEngine } from './book-template.ts';
 import { BOOK_FIELDS, DEFAULT_METADATA_LAYOUT, defaultBookTemplate, legacyProperty, planBookLayout, resolveLayout, writesYaml } from './book-layout.ts';
@@ -20,7 +19,7 @@ import { hideSyncMarkers } from './preview-markers.ts';
 import { HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId } from './oauth.ts';
 
 interface Settings {
-  tokenSecret: string; folder: string; polling: boolean; intervalMinutes: number; demo: boolean;
+  tokenSecret: string; folder: string; polling: boolean; intervalMinutes: number;
   authMethod: 'oauth' | 'token'; oauthClientId: string; oauthSecretId: string;
   fields: Fields;
   templatePath: string; templateEngine: TemplateEngine;
@@ -28,7 +27,7 @@ interface Settings {
 }
 interface State { settings: Settings; userId: number | null; managedKeys: Record<string, ManagedKeys> }
 const DEFAULTS: Settings = {
-  tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30, demo: false,
+  tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30,
   authMethod: 'oauth', oauthClientId: '', oauthSecretId: '',
   fields: DEFAULT_FIELDS,
   templatePath: '', templateEngine: 'markdown', metadataLayout: DEFAULT_METADATA_LAYOUT, excludedFolders: []
@@ -185,7 +184,6 @@ export default class HardcoverSync extends Plugin {
     if (this.busy) { new Notice('Wait for the current Hardcover Sync operation to finish.'); return; }
     this.busy = true;
     try {
-      if (this.config.demo) throw new Error('Turn off Offline demo to connect to Hardcover.');
       if (this.hardcoverConnected) throw new Error('Disconnect the existing Hardcover session before connecting again.');
       if (!this.config.oauthSecretId) {
         this.config.oauthSecretId = 'hardcover-sync-oauth-' + crypto.randomUUID();
@@ -216,7 +214,7 @@ export default class HardcoverSync extends Plugin {
       try {
         const userId = await new HardcoverClient(http, session.accessToken).viewer();
         this.assertRunning();
-        if (this.config.demo || this.config.authMethod !== 'oauth' || resolveOAuthClientId(this.config.oauthClientId) !== session.clientId) {
+        if (this.config.authMethod !== 'oauth' || resolveOAuthClientId(this.config.oauthClientId) !== session.clientId) {
           throw new Error('Hardcover connection settings changed. Start sign-in again.');
         }
         if (this.state.userId !== null && this.state.userId !== userId) {
@@ -248,7 +246,7 @@ export default class HardcoverSync extends Plugin {
   }
   async sync(preview: boolean, silent = false): Promise<void> {
     if (this.busy) { if (!silent) new Notice('A Hardcover Sync operation is already running.'); return; }
-    if (silent && !this.config.demo && this.config.authMethod === 'oauth' && !this.hardcoverConnected) return;
+    if (silent && this.config.authMethod === 'oauth' && !this.hardcoverConnected) return;
     this.busy = true; this.status.setText('Hardcover: syncing…');
     try {
       // Capture configuration for one operation; settings changes affect the next run.
@@ -259,17 +257,17 @@ export default class HardcoverSync extends Plugin {
       }
       const layout = resolveLayout(settings.metadataLayout, settings.fields);
       const token = (rejected?: string): Promise<string> => this.oauth.accessToken(resolveOAuthClientId(settings.oauthClientId), rejected);
-      const library = settings.demo ? { userId: null, books: DEMO_BOOKS } : await new HardcoverClient(
+      const library = await new HardcoverClient(
         http, settings.authMethod === 'oauth' ? token : this.secret(settings.tokenSecret)
       ).library();
       this.assertRunning();
-      if (library.userId !== null && this.state.userId !== null && library.userId !== this.state.userId)
+      if (this.state.userId !== null && library.userId !== this.state.userId)
         throw new Error('This plugin is bound to another Hardcover account. Use a separate vault for a different account.');
       const templatePath = settings.templatePath ? vaultPath(settings.templatePath) : '';
       const notes = await this.notes(templatePath, settings.excludedFolders);
       const skipped = invalidYamlReports(notes);
       const before = new Map(notes.map(note => [note.path, note]));
-      const namespace = settings.demo ? 'demo' : String(library.userId);
+      const namespace = String(library.userId);
       const managed = this.state.managedKeys[namespace] ?? {};
       const urlKey = layout.find(entry => entry.field === 'hardcover_url' && writesYaml(entry.placement))?.name;
       const matched = planSync(library.books, notes, folder, settings.fields, urlKey);
@@ -282,7 +280,7 @@ export default class HardcoverSync extends Plugin {
         ? await prepareBookTemplate(this.app, templatePath, settings.templateEngine, folder, this.templateBooks)
         : undefined;
       if (preview) {
-        new ReportModal(this.app, settings.demo ? 'Demo sync preview' : 'Sync preview', [
+        new ReportModal(this.app, 'Sync preview', [
           ...actions.filter(a => a.kind !== 'unchanged').map(a => `${a.kind}: ${a.path} — ${a.reason ?? a.book.title}`),
           ...skipped,
           `Refresh reading lists: ${dashboardPath}`, 'Preview only: no notes were changed.'
@@ -336,17 +334,15 @@ export default class HardcoverSync extends Plugin {
           });
         }
       } else await this.app.vault.create(dashboardPath, dashboard);
-      if (!settings.demo) {
-        this.state.userId = library.userId;
-        await this.save();
-      }
+      this.state.userId = library.userId;
+      await this.save();
       const conflicts = actions.filter(a => a.kind === 'conflict');
       if (conflicts.length || (!silent && skipped.length)) new ReportModal(this.app, 'Sync issues', [
         ...conflicts.map(a => `${a.path}: ${a.reason}`), ...skipped
       ]).open();
       const skippedCount = skipped.length ? `, ${skipped.length} with invalid YAML` : '';
       this.status.setText(`Hardcover: ${created} new, ${updated} updated${conflicts.length ? `, ${conflicts.length} conflicts` : ''}${skippedCount}`);
-      if (!silent) new Notice(`${settings.demo ? 'Demo' : 'Hardcover'}: ${created} created, ${updated} updated, ${conflicts.length} conflicts${skippedCount}.`);
+      if (!silent) new Notice(`Hardcover: ${created} created, ${updated} updated, ${conflicts.length} conflicts${skippedCount}.`);
     } catch (error) { this.fail(error); }
     finally { this.busy = false; }
   }
@@ -373,7 +369,6 @@ class HardcoverSettings extends PluginSettingTab {
   display(): void {
     const el = this.containerEl; el.empty(); const settings = this.plugin.config;
     const save = () => { void this.plugin.save().catch(() => new Notice('Could not save Hardcover Sync settings.')); };
-    new Setting(el).setName('Offline demo').setDesc('Use synthetic books. No Hardcover requests. Use a separate dev vault for demos.').addToggle(c => c.setValue(settings.demo).onChange(value => { settings.demo = value; save(); }));
     const connection = new Setting(el).setName('Hardcover connection').setClass('hardcover-sync-connection');
     const options = connection.settingEl.createDiv({ cls: 'hardcover-sync-connection-options' });
     const renderConnectionOptions = () => {

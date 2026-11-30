@@ -34,38 +34,21 @@ export async function setupDevVault() {
   }
   await seed(join(DEV_VAULT, '.obsidian/community-plugins.json'), '["hardcover-sync"]\n');
   await seed(join(DEV_VAULT, '.obsidian/app.json'), JSON.stringify({ livePreview: true }, null, 2) + '\n');
-  await seed(join(pluginPath, 'data.json'), JSON.stringify({ settings: { demo: true, polling: false, folder: 'Books' } }, null, 2) + '\n');
+  await seed(join(pluginPath, 'data.json'), JSON.stringify({ settings: { polling: false, folder: 'Books' } }, null, 2) + '\n');
   await seed(join(DEV_VAULT, 'Start here.md'), `# Hardcover Sync development vault
 
-This isolated vault uses synthetic books. No personal vaults or credentials are copied.
+This isolated vault is for live integration testing. No personal vaults or credentials are copied. Unit tests use separate synthetic records.
 
 1. Enable community plugins if Obsidian asks, then enable **Hardcover Sync**.
-2. Run **Hardcover Sync: Preview reading note changes** from the command palette.
-3. Run **Hardcover Sync: Sync reading records now**.
-4. Open **Books/Existing demo book.md**. It should become read, rated 4.5, and starred. The personal paragraph must remain.
-5. Two missing book notes and **Books/Reading lists.md** should appear.
-6. Sync again: expect zero new notes and zero property updates.
+2. Open Hardcover Sync settings and connect your Hardcover account.
+3. Run **Hardcover Sync: Preview reading note changes** from the command palette. Preview does not write notes.
+4. Run **Hardcover Sync: Sync reading records now** to import into this test vault.
+5. Add a personal paragraph to a book note, sync again, and verify it is preserved.
+6. Repeat sync without remote changes: expect zero new notes and zero property updates.
 
-The demo represents both physical and digital books. Hardcover integrates their reading records.
-
-Live testing: disable **Offline demo** in this vault's plugin settings and configure your own secrets locally. Live API access still requires verification. Do not use this vault for long-term notes.
+Only use accounts and records suitable for testing. This vault does not have an offline demo mode and is not intended for long-term notes.
 
 Rebuild with npm run build; reload the plugin by disabling and enabling it. npm run dev watches source changes and copies new builds here. Re-running setup preserves existing notes and settings.
-`);
-  await seed(join(DEV_VAULT, 'Books/Existing demo book.md'), `---
-hardcover_id: 900000001
-hardcover_status: currently-reading
-hardcover_rating: null
-hardcover_starred: false
-format: physical
-personal_tag: keep-me
----
-
-# The Lantern Library (demo)
-
-## My notes
-
-This personal paragraph must survive every sync.
 `);
   console.log(`Development vault ready: ${DEV_VAULT}`);
   if (process.argv.includes('--open')) {

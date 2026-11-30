@@ -78,6 +78,6 @@ OAuth credentials stay in Obsidian SecretStorage. Refreshes share an in-flight r
 
 [[src/main.ts#HardcoverSync]] provides manual sync, a read-only preview, and optional polling while Obsidian is open.
 
-Polling starts disabled. Concurrent sync operations are rejected, and unloading stops the timer and subsequent note writes. The first successful live sync binds the vault to one Hardcover account. A synthetic offline demo requires no credentials.
+Polling starts disabled. Concurrent sync operations are rejected, and unloading stops the timer and subsequent note writes. The first successful sync binds the vault to one Hardcover account. Preview and sync both read the authenticated account’s actual library.
 
-Loading saved state retains the account binding, settings, and managed metadata keys. Only settings present in the current defaults are loaded; retired integration settings and Goodreads queue data are discarded on the next save.
+Loading saved state retains the account binding, settings, and managed metadata keys. Only settings present in the current defaults are loaded; retired demo and integration settings and Goodreads queue data are discarded on the next save.

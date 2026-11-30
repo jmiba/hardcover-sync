@@ -1,159 +1,105 @@
 # Hardcover Sync for Obsidian
 
-Import Hardcover reading lists, ratings, stars, progress, and book metadata into Obsidian. Match existing book notes, configure YAML and body fields, and create new notes using Markdown or Templater templates. Hardcover covers every reading format, including physical books.
+Bring your [Hardcover](https://hardcover.app) library into Obsidian. Keep book notes up to date with your reading status, ratings, dates, progress, and book details, while keeping your own notes alongside them.
 
-## Installation for testing
+Hardcover is the source: make reading updates there, then sync them into Obsidian. This includes physical books, ebooks, and audiobooks in your Hardcover library. Edits in Obsidian are not sent back to Hardcover.
 
-Requires Obsidian 1.11.5 or later and a Hardcover account for live sync. Version 0.1.8 is a prerelease and has not been submitted to the Community directory.
+## What you get
 
-If you use BRAT, add `jmiba/hardcover-sync` and select version **0.1.8**. For a manual installation:
+- A note for each book on your Want to Read, Currently Reading, and Read shelves.
+- A **Reading lists.md** overview, grouped by reading status.
+- Book covers, descriptions, authors, genres, and publication details.
+- Your ratings, starred status, reading dates, and progress when available in Hardcover.
+- A **My notes** section for your thoughts, quotes, and links.
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [0.1.8 release](https://github.com/jmiba/hardcover-sync/releases/tag/0.1.8).
-2. Put all three files in your vault's `.obsidian/plugins/hardcover-sync/` folder.
-3. Reload Obsidian, allow community plugins, and enable **Hardcover Sync**.
-4. Follow **Live reading sync** below. Preview changes before the first sync, and keep a backup of existing book notes.
+You need **Obsidian 1.11.5 or later**, a Hardcover account, and an internet connection to sync. No template plugin is required.
 
-Existing imported highlights stay in your notes. Version 0.1.7 removes the Goodreads review queue and the KOReader/Nextcloud highlight importer.
+## Install
 
-## Development vault
+### Community plugins
 
-Requires Node 22.18 or later, npm, and Obsidian 1.11.5 or later.
+When Hardcover Sync is listed in Obsidian’s plugin browser:
 
-```sh
-npm install
-npm run dev:vault
-npm run dev:open
-```
+1. Open **Settings → Community plugins → Browse**.
+2. Search for **Hardcover Sync**.
+3. Select **Install**, then **Enable**.
 
-The isolated vault lives in `.dev-vault/` inside this repository and is ignored by Git. Setup installs the plugin, seeds synthetic notes, and starts with **Offline demo** enabled and polling disabled. Enable community plugins if Obsidian asks. Follow **Start here.md** to preview and sync the demo records. Re-running setup preserves notes and settings; it only replaces the plugin bundle and manifest.
+If it is not listed yet, use BRAT or install manually as described below.
 
-`npm run dev` watches source changes and copies builds into the existing dev vault. Reload the plugin in Obsidian by disabling and re-enabling it. `npm run check` runs Obsidian's recommended ESLint rules, tests, the production build, and Lat validation.
+### Beta versions with BRAT
 
-## Live reading sync
+To try a prerelease, add `jmiba/hardcover-sync` in BRAT and select the version you want from the [releases page](https://github.com/jmiba/hardcover-sync/releases). This also works before the plugin is available in Community plugins.
 
-1. Open Hardcover Sync settings. If you are using the development vault, disable **Offline demo**.
-2. In the **Hardcover connection** card, choose **Sign in with Hardcover** and click **Connect**. On mobile, tap **Open Hardcover in browser**. If the browser stays closed, tap **Copy sign-in link** and paste it into your browser. Approve read access and allow the browser to return to Obsidian. Keep the same vault open until it shows **Connected**. Existing personal-token setups can continue to use **Personal API token**.
-3. Choose a destination folder and run **Preview reading note changes**.
-4. Run **Sync reading records now**. Optionally enable polling while Obsidian is open.
+### Manual installation
 
-### Use your own Hardcover OAuth app
+1. Download `main.js`, `manifest.json`, and `styles.css` from the version you want on the [releases page](https://github.com/jmiba/hardcover-sync/releases).
+2. Place all three files in your vault’s `.obsidian/plugins/hardcover-sync/` folder.
+3. Restart Obsidian, allow community plugins, and enable **Hardcover Sync**.
 
-Hardcover Sync has a built-in public client ID. To use your own app registration, create a **Mobile, desktop, or CLI** app in [Hardcover Developer Apps](https://hardcover.app/account/developer-apps/new). Use `obsidian://hardcover-sync-auth` as the exact redirect URI and leave Device Authorization Grant off. Allow `read:me:content`, `read:library`, and `read:catalog:data`. Enter the resulting public client ID under **Advanced OAuth settings**. See the [native OAuth guide](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/OAuth/Getting-Started-Device.mdx).
+## Connect and sync
 
-An existing note can contain either:
+1. Open **Settings → Hardcover Sync**.
+2. Under **Hardcover connection**, select **Sign in with Hardcover** and click **Connect**.
+3. Approve read access in your browser, then return to Obsidian. Keep the same vault open until the connection shows **Connected on this device**.
+4. Choose a **Book folder** for new book notes and the reading-list overview. The default is `Books`.
+5. Open the command palette and run **Hardcover Sync: Preview reading note changes** to see what will be created or updated. Preview does not change your notes.
+6. Run **Hardcover Sync: Sync reading records now** to apply the changes.
 
-```yaml
-hardcover_id: 12345
-```
+On mobile, tap **Open Hardcover in browser**. If the browser does not open, use **Copy sign-in link** and paste it into your browser. Connect separately on each device where you want to run sync.
 
-or:
+Keep a backup before your first import into a vault with existing book notes.
+
+## Everyday use
+
+Update your books on Hardcover, then click the refresh icon in Obsidian’s ribbon or run **Sync reading records now** from the command palette.
+
+For automatic updates, enable **Poll while Obsidian is open**. The default interval is 30 minutes and the minimum is 5 minutes. Sync stops when Obsidian or the plugin is closed.
+
+## Your book notes
+
+New notes start with the title, an optional subtitle, authors, cover, description, genres, and **My notes**. Add your own writing under **My notes** or elsewhere outside the synced blocks.
+
+By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, subtitle, reading details, and other book information.
+
+Sync refreshes the imported properties and marked text blocks. It preserves your personal writing, unrelated properties, filenames, and folder locations. The title and subtitle headings are set when a note is created; later syncs preserve those headings.
+
+Removing a book from Hardcover does not delete its Obsidian note. Books marked paused, did not finish, or ignored update an existing note, but do not create a new one.
+
+## Use your existing book notes
+
+Add the book’s Hardcover URL to a property named `hardcover_url`. For example:
 
 ```yaml
 hardcover_url: https://hardcover.app/books/the-book-slug
 ```
 
-The ID is the **book ID**, not a user-book, edition, or list ID. Matching searches the vault outside excluded folders and preserves note paths. Ambiguous or contradictory identities are skipped and reported. New notes are created for `to-read`, `currently-reading`, and `read`; existing notes also receive paused/DNF/ignored states. Removed library entries do not delete local notes.
+Alternatively, use `hardcover_id` with the Hardcover **book ID**. Sync looks throughout your vault for matching notes, so they can stay in their current folders. If more than one note matches a book, it reports the conflict for you to resolve.
 
-Use **Book folder → Choose folder** to select an existing destination, or enter a new folder path. Under **Excluded folders → Add folder**, select folders to skip during book matching, including their subfolders. Keep linked book notes in searched folders so sync can find them and avoid creating a new copy.
+Use **Excluded folders** to skip folders such as archives or templates. Exclusions include their subfolders. Keep notes you want to sync outside those exclusions.
 
-The book ID stays in YAML so sync can match the note after a move or rename. The generated **Reading lists.md** is managed by this plugin.
+## Make the layout your own
 
-## Built-in book layout
+Under **Book metadata**, choose where each field appears: in **YAML** (Obsidian Properties), the **Note body**, or **both**. You can also rename properties to match your vault’s conventions, such as `authors` or `pages`.
 
-Leave **Book template file** empty and choose **Plain Markdown** to create notes with a title, optional subtitle, authors, cover image, **HardCover book info** containing the description, **Genres**, and **My notes**. No Templater installation is needed.
+For more control, use your own Markdown template or an optional Templater template. Start with the [customization guide](docs/customization.md), which explains field placeholders and includes examples.
 
-The default YAML mapping stores all fields except the description. Authors, cover, and genres are also displayed in individual synced body blocks; title and subtitle are initial headings, matching the Templater example. The description appears only in the body. The book ID, URL, reading state, rating, dates, and other catalog fields remain in YAML using their existing property names.
+Custom templates are used for new notes. Changing a template does not rewrite existing notes. Existing saved mappings and templates are kept when you update the plugin.
 
-Authors, cover, description, and genres refresh on later syncs. The title/subtitle headings and your personal writing are preserved. Existing notes are not reformatted, and saved custom mappings and template selections are kept when upgrading. New defaults apply to configurations that have no saved metadata layout.
+## If something needs attention
 
-## Book metadata layout
+- **Sign-in expired:** reconnect from **Hardcover connection** and try again.
+- **A note was skipped:** check the sync report for duplicate book links, conflicting IDs, or invalid Properties.
+- **A book is missing:** check that it is in your Hardcover library, that its note is not excluded, and that no conflict was reported.
+- **Using multiple Hardcover accounts:** use a separate vault for each account. A vault is linked to one Hardcover account after its first successful sync.
 
-Under **Hardcover Sync → Book metadata**, choose **YAML**, **Note body**, **YAML and note body**, or **Placeholder only** for each optional catalog or reading field. YAML keeps the original property names by default. Enter a name such as `pages`, `authors`, or `title` to use an existing vault convention. A name you select is then managed by Hardcover Sync.
+If you need a personal API token or your own app registration, see [connection options](docs/connection.md). To report a problem, [open an issue](https://github.com/jmiba/hardcover-sync/issues) with the error message and relevant steps. Never include tokens or credentials.
 
-**Date added to library** (`hardcover_date_added`) is Hardcover’s library entry date. It records when you saved a book if you originally added it as **Want to Read**, and stays available after you start or finish it. To place it in a Templater note body, use `<% book.field("hardcover_date_added") %>` on its own line. The raw value is `book.dateAdded`.
+## Privacy
 
-For example, put cover, genres, and description in the body and store page count as `pages` in YAML. To keep only the ID and your personal properties in YAML, choose **Note body** or **Placeholder only** for every optional field. Use **Preview reading note changes** before applying a new layout to existing notes. Sync removes the prior managed properties when you move, rename, or omit them.
+The plugin requests read access to Hardcover to retrieve your library and book details. It does not change your Hardcover account. Book covers load from the image addresses supplied by Hardcover when Obsidian displays them.
 
-Body fields refresh together in a **Hardcover book info** section, with the cover rendered as an external Markdown image. Add the following standalone line in a Markdown or Templater template, or in an existing note, to choose the section's position. With no marker in an existing note, sync appends the section. Add personal writing outside the section's start and end comments.
-
-To show fields in both places on notes created before you configured a template, select **YAML and note body** and sync. Those notes use the shared section until you add individual placeholders. The template is applied when creating new notes.
-
-```markdown
-<!-- hardcover-sync:book-info -->
-```
-
-### Position individual fields
-
-Hardcover markers are hidden in Live Preview. Switch the note to Source mode to see or edit the comments that mark each synced block.
-
-Choose **Placeholder only** for fields you want to place yourself without YAML. Copy each field's placeholder from plugin settings and put it on its own line in your Templater or Markdown template. For example:
-
-```markdown
-<!-- hardcover-sync:field hardcover_cover_url -->
-
-## What it's about
-
-<!-- hardcover-sync:field hardcover_description -->
-
-## Genres
-
-<!-- hardcover-sync:field hardcover_genres -->
-
-## My notes
-```
-
-Hardcover Sync fills the placeholders after the template runs and refreshes them on later syncs. You can paste the same placeholders into existing notes. Placeholder IDs follow the Hardcover field names shown in settings, even if you rename a YAML property. A field placed explicitly is skipped in the shared section, including when you choose **YAML and note body**. A missing value renders blank and fills in when Hardcover supplies it. To move or remove a populated field, move or remove its whole block, including both comments. Place your headings and personal writing outside the comments.
-
-## Book note templates
-
-In Hardcover Sync settings, enter a vault-relative **Book template file**, such as `Templates/Book.md`, and choose a **Book template engine**.
-
-- **Plain Markdown** copies the template’s text and YAML properties. Leave the path blank for the built-in layout.
-- **Templater** runs the selected file through the enabled Templater community plugin. If Templater’s new-file trigger is on, add the book folder to its **Excluded folders** so Hardcover Sync applies the template just once.
-
-Both engines apply the template when creating a missing book note. Hardcover supplies its managed fields after the template, so other fields such as `format`, `owned`, and `tags` can carry your own defaults. Later syncs preserve personal YAML values and text outside the managed sections. Changing the template affects future notes.
-
-### Use book data inside Templater
-
-When Hardcover Sync creates a note with Templater, retrieve the book at the top of the template using `tp.app.plugins.getPlugin("hardcover-sync").getTemplateBook(tp.config)`. This works with **Placeholder only** fields and requires no user script. The book object includes `id`, `title`, `authors`, `url`, `statusName`, `rating`, and the catalog values under `book.catalog`, including `description`, `coverUrl`, `genres`, and `pages`.
-
-```markdown
-<%*
-const book = tp.app.plugins.getPlugin("hardcover-sync").getTemplateBook(tp.config);
-%>
-<% book.field("hardcover_cover_url") %>
-
-## <% book.catalog.genres.includes("Fantasy") ? "The world of the book" : "About the book" %>
-
-<% book.field("hardcover_description") %>
-
-## Genres
-
-<% book.field("hardcover_genres") %>
-
-## My notes
-```
-
-The book data is available during creation. Use it for initial layout decisions and `book.field("hardcover_…")` on its own line for values that should stay in sync. Direct output such as `<% book.catalog.description %>` is a snapshot. Later syncs refresh the fields emitted by `book.field()` while preserving headings, prose, and personal properties. Set each field to **Placeholder only** to keep it out of YAML.
-
-If you prefer `tp.user.hardcover(tp)`, save this as `hardcover.js` in your configured Templater user scripts folder:
-
-```javascript
-module.exports = tp => tp.app.plugins.getPlugin("hardcover-sync").getTemplateBook(tp.config);
-```
-
-## Status and privacy
-
-OAuth sign-in and a live sync preview have been verified on macOS. The user has confirmed that mobile sync works. Android-specific testing, multiple-vault callback routing, and live OAuth refresh/reconnect remain unverified. Automated tests cover OAuth refresh and revocation. See [the submission assessment](docs/community-submission.md).
-
-A Hardcover account is required for live reading sync. The plugin contacts Hardcover to fetch your reading records and book metadata. Obsidian loads remote cover images from the URLs supplied by Hardcover when it renders them in notes.
-
-Previously imported highlights remain in your notes as ordinary content. The plugin does not import or refresh highlights.
-
-The plugin has no telemetry, embedded browser, or background service. Polling runs only while Obsidian and the plugin are running. OAuth credentials are stored in Obsidian's secret store. Settings save the public client ID and secret names. Imported reading records live in the vault and may be copied by your vault sync or backup tools.
-
-Lat.md's implemented-state graph starts in [lat.md/lat.md](lat.md/lat.md). CodeGraph indexes source code; run `codegraph explore "your question"` before locating or reading code and `codegraph sync .` after changes. Lat's generated Codex hooks may need to be trusted through `/hooks`.
+Credentials are stored in Obsidian’s secret storage. Imported notes stay in your vault and are included in any sync or backup you use for that vault. The plugin has no telemetry.
 
 ## License
 
-Hardcover Sync is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE).
