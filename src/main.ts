@@ -1,14 +1,14 @@
 import {
-  App, FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, SecretComponent, Setting, SuggestModal,
+  App, FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, SecretComponent, Setting,
   TFile, editorLivePreviewField, requestUrl, setIcon
 } from 'obsidian';
-import { HardcoverClient, NextcloudClient } from './api.ts';
+import { HardcoverClient } from './api.ts';
 import type { Http } from './api.ts';
 import {
-  DEFAULT_FIELDS, canonicalUrl, isInFolder, mergeHighlights, planSync,
-  renderLists, textLabel, updateOutbox, validateFields, vaultPath
+  DEFAULT_FIELDS, isInFolder, planSync,
+  renderLists, textLabel, validateFields, vaultPath
 } from './core.ts';
-import type { Fields, Frontmatter, GoodreadsJob, Note } from './core.ts';
+import type { Fields, Note } from './core.ts';
 import { DEMO_BOOKS } from './demo.ts';
 import { frontmatter, prepareBookTemplate, renderBookNote, scanBookNote } from './book-template.ts';
 import type { TemplateEngine } from './book-template.ts';
@@ -22,17 +22,15 @@ import { HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId } from './oauth.ts';
 interface Settings {
   tokenSecret: string; folder: string; polling: boolean; intervalMinutes: number; demo: boolean;
   authMethod: 'oauth' | 'token'; oauthClientId: string; oauthSecretId: string;
-  fields: Fields; nextcloudEnabled: boolean; nextcloudHost: string; nextcloudUsername: string;
-  nextcloudSecret: string; goodreadsQueue: boolean;
+  fields: Fields;
   templatePath: string; templateEngine: TemplateEngine;
   metadataLayout: LayoutSettings; excludedFolders: string[];
 }
-interface State { settings: Settings; userId: number | null; baseline: Record<string, string>; pending: GoodreadsJob[]; managedKeys: Record<string, ManagedKeys> }
+interface State { settings: Settings; userId: number | null; managedKeys: Record<string, ManagedKeys> }
 const DEFAULTS: Settings = {
   tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30, demo: false,
   authMethod: 'oauth', oauthClientId: '', oauthSecretId: '',
-  fields: DEFAULT_FIELDS, nextcloudEnabled: false, nextcloudHost: '', nextcloudUsername: '',
-  nextcloudSecret: 'hardcover-sync-nextcloud', goodreadsQueue: false,
+  fields: DEFAULT_FIELDS,
   templatePath: '', templateEngine: 'markdown', metadataLayout: {}, excludedFolders: []
 };
 const http: Http = async request => {
@@ -90,13 +88,6 @@ class HardcoverSignInModal extends Modal {
 
   onClose(): void { this.contentEl.empty(); }
 }
-class CloudNotePicker extends SuggestModal<{ id: number; title: string }> {
-  constructor(app: App, private readonly notes: { id: number; title: string }[], private readonly choose: (id: number) => void) { super(app); this.setPlaceholder('Choose the KOReader export for this book'); }
-  getSuggestions(query: string) { return this.notes.filter(n => n.title.toLocaleLowerCase().includes(query.toLocaleLowerCase())); }
-  renderSuggestion(note: { id: number; title: string }, el: HTMLElement): void { el.setText(`${note.title} (${note.id})`); }
-  onChooseSuggestion(note: { id: number }): void { this.choose(note.id); }
-}
-
 class VaultFolderPicker extends FuzzySuggestModal<string> {
   constructor(app: App, placeholder: string, private readonly folders: string[], private readonly choose: (path: string) => void) {
     super(app);
@@ -123,7 +114,7 @@ export default class HardcoverSync extends Plugin {
   );
   private settingsTab?: HardcoverSettings;
   private signInModal?: HardcoverSignInModal;
-  state: State = { settings: { ...DEFAULTS, fields: { ...DEFAULT_FIELDS }, metadataLayout: {} }, userId: null, baseline: {}, pending: [], managedKeys: {} };
+  state: State = { settings: { ...DEFAULTS, fields: { ...DEFAULT_FIELDS }, metadataLayout: {} }, userId: null, managedKeys: {} };
   private busy = false;
   private stopping = false;
   private timer: number | undefined;
@@ -137,8 +128,10 @@ export default class HardcoverSync extends Plugin {
     this.registerEditorExtension(hideSyncMarkers(editorLivePreviewField));
     const raw = await this.loadData() as Partial<State> | null;
     if (raw) {
-      const saved = raw.settings;
-      this.state = { ...this.state, ...raw, settings: {
+      const saved = Object.fromEntries(Object.entries(raw.settings ?? {}).filter(([key]) =>
+        Object.hasOwn(DEFAULTS, key))) as Partial<Settings>;
+      // Load only active settings and state; retired integrations are dropped on the next save.
+      this.state = { userId: raw.userId ?? null, managedKeys: raw.managedKeys ?? {}, settings: {
         ...DEFAULTS, ...saved, authMethod: saved?.authMethod ?? (saved?.tokenSecret ? 'token' : 'oauth'),
         fields: { ...DEFAULT_FIELDS, ...saved?.fields }
       } };
@@ -149,9 +142,6 @@ export default class HardcoverSync extends Plugin {
     this.registerObsidianProtocolHandler(OAUTH_ACTION, params => { void this.finishHardcoverSignIn(params); });
     this.addCommand({ id: 'sync', name: 'Sync reading records now', callback: () => { void this.sync(false); } });
     this.addCommand({ id: 'preview', name: 'Preview reading note changes', callback: () => { void this.sync(true); } });
-    this.addCommand({ id: 'highlights', name: 'Import linked Nextcloud highlights', callback: () => { void this.importHighlights(); } });
-    this.addCommand({ id: 'link-highlights', name: 'Link current book to a Nextcloud note', callback: () => { void this.linkHighlights(); } });
-    this.addCommand({ id: 'goodreads-queue', name: 'Review Goodreads update queue', callback: () => this.reviewGoodreads() });
     this.addRibbonIcon('refresh-cw', 'Sync Hardcover reading records', () => { void this.sync(false); });
     this.app.workspace.onLayoutReady(() => this.schedule());
   }
@@ -255,12 +245,6 @@ export default class HardcoverSync extends Plugin {
     } catch (error) { this.fail(error); }
     finally { this.busy = false; }
   }
-  private cloud(): NextcloudClient {
-    if (!this.config.nextcloudEnabled) throw new Error('Enable the Nextcloud highlights branch in settings first.');
-    if (!this.config.nextcloudUsername || this.config.nextcloudUsername.includes(':')) throw new Error('Enter a Nextcloud username without a colon.');
-    const bytes = new TextEncoder().encode(`${this.config.nextcloudUsername}:${this.secret(this.config.nextcloudSecret)}`);
-    return new NextcloudClient(http, this.config.nextcloudHost, `Basic ${btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''))}`);
-  }
   async sync(preview: boolean, silent = false): Promise<void> {
     if (this.busy) { if (!silent) new Notice('A Hardcover Sync operation is already running.'); return; }
     if (silent && !this.config.demo && this.config.authMethod === 'oauth' && !this.hardcoverConnected) return;
@@ -300,7 +284,7 @@ export default class HardcoverSync extends Plugin {
         new ReportModal(this.app, settings.demo ? 'Demo sync preview' : 'Sync preview', [
           ...actions.filter(a => a.kind !== 'unchanged').map(a => `${a.kind}: ${a.path} — ${a.reason ?? a.book.title}`),
           ...skipped,
-          `Refresh reading lists: ${dashboardPath}`, 'Preview only: no notes, highlights, or Goodreads queue were changed.'
+          `Refresh reading lists: ${dashboardPath}`, 'Preview only: no notes were changed.'
         ]).open(); this.status.setText('Hardcover: preview ready'); return;
       }
       let created = 0, updated = 0;
@@ -354,8 +338,7 @@ export default class HardcoverSync extends Plugin {
         }
       } else await this.app.vault.create(dashboardPath, dashboard);
       if (!settings.demo) {
-        const outbox = settings.goodreadsQueue ? updateOutbox(this.state.baseline, this.state.pending, library.books) : { baseline: this.state.baseline, pending: this.state.pending };
-        this.state.userId = library.userId; this.state.baseline = outbox.baseline; this.state.pending = outbox.pending;
+        this.state.userId = library.userId;
         await this.save();
       }
       const conflicts = actions.filter(a => a.kind === 'conflict');
@@ -365,7 +348,6 @@ export default class HardcoverSync extends Plugin {
       const skippedCount = skipped.length ? `, ${skipped.length} with invalid YAML` : '';
       this.status.setText(`Hardcover: ${created} new, ${updated} updated${conflicts.length ? `, ${conflicts.length} conflicts` : ''}${skippedCount}`);
       if (!silent) new Notice(`${settings.demo ? 'Demo' : 'Hardcover'}: ${created} created, ${updated} updated, ${conflicts.length} conflicts${skippedCount}.`);
-      if (settings.nextcloudEnabled && !settings.demo) await this.importHighlightsInternal(false);
     } catch (error) { this.fail(error); }
     finally { this.busy = false; }
   }
@@ -378,70 +360,6 @@ export default class HardcoverSync extends Plugin {
   private fail(error: unknown): void {
     this.status.setText('Hardcover: needs attention');
     new Notice(error instanceof Error ? error.message : 'Hardcover Sync failed.');
-  }
-  async importHighlights(): Promise<void> {
-    if (this.busy) { new Notice('A Hardcover Sync operation is already running.'); return; }
-    this.busy = true;
-    try { await this.importHighlightsInternal(); } catch (error) { this.fail(error); }
-    finally { this.busy = false; }
-  }
-  private async importHighlightsInternal(reportInvalidYaml = true): Promise<void> {
-    if (this.config.demo) throw new Error('Demo mode does not contact Nextcloud.');
-    const templatePath = this.config.templatePath ? vaultPath(this.config.templatePath) : '';
-    const cloud = this.cloud(), notes = await this.notes(templatePath, this.config.excludedFolders);
-    const issues = reportInvalidYaml ? invalidYamlReports(notes) : [];
-    const linked = notes.filter(n => n.frontmatter.nextcloud_note_id !== undefined);
-    let count = 0;
-    for (const note of linked) {
-      this.assertRunning(); const id = Number(note.frontmatter.nextcloud_note_id);
-      if (!Number.isSafeInteger(id) || id < 1 || linked.filter(n => Number(n.frontmatter.nextcloud_note_id) === id).length !== 1) { issues.push(`${note.path}: invalid or duplicated Nextcloud note ID.`); continue; }
-      try {
-        const remote = await cloud.note(id); this.assertRunning();
-        const file = this.app.vault.getAbstractFileByPath(note.path);
-        if (!(file instanceof TFile)) throw new Error('Book note moved during import.');
-        await this.app.vault.process(file, current => {
-          if (Number(frontmatter(current).nextcloud_note_id) !== id) throw new Error('Nextcloud link changed during import.');
-          return mergeHighlights(current, id, remote.content);
-        }); count++;
-      } catch (error) { issues.push(`${note.path}: ${error instanceof Error ? error.message : 'Import failed.'}`); }
-    }
-    if (issues.length) new ReportModal(this.app, 'Highlight import issues', issues).open();
-    new Notice(`Nextcloud: ${count} linked notes refreshed${issues.length ? `, ${issues.length} issues` : ''}.`);
-  }
-  async linkHighlights(): Promise<void> {
-    try {
-      if (this.config.demo) throw new Error('Turn off demo mode before linking a live Nextcloud note.');
-      const file = this.app.workspace.getActiveFile(); if (!file || file.extension !== 'md') throw new Error('Open a book note first.');
-      if (this.config.excludedFolders.some(folder => isInFolder(file.path, folder))) {
-        throw new Error('This book note is in an excluded folder.');
-      }
-      const fm = frontmatter(await this.app.vault.read(file));
-      const url = this.config.metadataLayout.hardcover_url;
-      const urlKey = url?.name?.trim() || this.config.fields.url;
-      if (!fm[this.config.fields.id] && !canonicalUrl(fm[this.config.fields.url]) &&
-        !(writesYaml(url?.placement ?? 'yaml') && canonicalUrl(fm[urlKey]))) {
-        throw new Error('Link this note to Hardcover with a book ID or URL first.');
-      }
-      const notes = await this.cloud().list(); this.assertRunning();
-      new CloudNotePicker(this.app, notes, id => {
-        void this.app.fileManager.processFrontMatter(file, (current: Frontmatter) => { current.nextcloud_note_id = id; }).then(() => new Notice('Nextcloud note linked. Run Import linked Nextcloud highlights.')).catch(error => this.fail(error));
-      }).open();
-    } catch (error) { this.fail(error); }
-  }
-  reviewGoodreads(): void {
-    const modal = new Modal(this.app); modal.contentEl.createEl('h2', { text: 'Goodreads update queue' });
-    modal.contentEl.createEl('p', { text: 'These are proposed updates from Hardcover. Automatic browser posting is not implemented. Review and apply them on Goodreads; nothing is sent by this plugin.' });
-    if (!this.state.pending.length) modal.contentEl.createEl('p', { text: 'No queued updates. Enable the queue in settings to collect changes on the next live sync.' });
-    for (const job of this.state.pending) {
-      const section = modal.contentEl.createDiv();
-      section.createEl('a', { text: job.title, href: `https://www.goodreads.com/search?q=${encodeURIComponent(`${job.title} ${job.authors.join(' ')}`)}` });
-      section.createEl('p', { text: `${job.shelf}; rating ${job.rating ?? 'unrated'}; finished ${job.finished ?? 'not set'}` });
-      new Setting(section).addButton(button => button.setButtonText('Mark manually applied').onClick(() => {
-        this.state.pending = this.state.pending.filter(item => JSON.stringify(item) !== JSON.stringify(job));
-        void this.save().then(() => { modal.close(); this.reviewGoodreads(); }).catch(error => this.fail(error));
-      }));
-    }
-    modal.open();
   }
 }
 
@@ -456,7 +374,7 @@ class HardcoverSettings extends PluginSettingTab {
   display(): void {
     const el = this.containerEl; el.empty(); const settings = this.plugin.config;
     const save = () => { void this.plugin.save().catch(() => new Notice('Could not save Hardcover Sync settings.')); };
-    new Setting(el).setName('Offline demo').setDesc('Use synthetic books. No Hardcover or Nextcloud requests and no Goodreads queue updates. Use a separate dev vault for demos.').addToggle(c => c.setValue(settings.demo).onChange(value => { settings.demo = value; save(); }));
+    new Setting(el).setName('Offline demo').setDesc('Use synthetic books. No Hardcover requests. Use a separate dev vault for demos.').addToggle(c => c.setValue(settings.demo).onChange(value => { settings.demo = value; save(); }));
     const connection = new Setting(el).setName('Hardcover connection').setClass('hardcover-sync-connection');
     const options = connection.settingEl.createDiv({ cls: 'hardcover-sync-connection-options' });
     const renderConnectionOptions = () => {
@@ -583,11 +501,5 @@ class HardcoverSettings extends PluginSettingTab {
           });
         });
     }
-    new Setting(el).setName('Nextcloud highlights').setDesc('Optional KOReader branch. Import only notes you explicitly link; physical books do not need this. The marked highlight section is refreshed from Nextcloud.').addToggle(c => c.setValue(settings.nextcloudEnabled).onChange(value => { settings.nextcloudEnabled = value; save(); }));
-    for (const [key, label] of [['nextcloudHost', 'Nextcloud root URL'], ['nextcloudUsername', 'Nextcloud username']] as const) {
-      new Setting(el).setName(label).addText(c => c.setValue(settings[key]).onChange(value => { settings[key] = value.trim(); save(); }));
-    }
-    new Setting(el).setName('Nextcloud app password').setDesc('Use a dedicated app password in Obsidian’s secret store.').addComponent(container => new SecretComponent(this.app, container).setValue(settings.nextcloudSecret).onChange(value => { settings.nextcloudSecret = value ?? ''; save(); }));
-    new Setting(el).setName('Collect Goodreads updates').setDesc('Optional local review queue for status, rating, and finish date. Initial sync queues the current library. No automatic posting.').addToggle(c => c.setValue(settings.goodreadsQueue).onChange(value => { settings.goodreadsQueue = value; save(); }));
   }
 }

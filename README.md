@@ -1,6 +1,19 @@
 # Hardcover Sync for Obsidian
 
-Personal development build for importing Hardcover reading lists, ratings, stars, and progress. Hardcover integrates every reading format, including physical books. Kindle/KOReader and Nextcloud highlights are optional branches.
+Import Hardcover reading lists, ratings, stars, progress, and book metadata into Obsidian. Match existing book notes, configure YAML and body fields, and create new notes using Markdown or Templater templates. Hardcover covers every reading format, including physical books.
+
+## Installation for testing
+
+Requires Obsidian 1.11.5 or later and a Hardcover account for live sync. Version 0.1.7 is a prerelease and has not been submitted to the Community directory.
+
+If you use BRAT, add `jmiba/hardcover-sync` and select version **0.1.7**. For a manual installation:
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [0.1.7 release](https://github.com/jmiba/hardcover-sync/releases/tag/0.1.7).
+2. Put all three files in your vault's `.obsidian/plugins/hardcover-sync/` folder.
+3. Reload Obsidian, allow community plugins, and enable **Hardcover Sync**.
+4. Follow **Live reading sync** below. Preview changes before the first sync, and keep a backup of existing book notes.
+
+Existing imported highlights stay in your notes. Version 0.1.7 removes the Goodreads review queue and the KOReader/Nextcloud highlight importer.
 
 ## Development vault
 
@@ -18,7 +31,7 @@ The isolated vault lives in `.dev-vault/` inside this repository and is ignored 
 
 ## Live reading sync
 
-1. In the dev vault, disable **Offline demo** in Hardcover Sync settings.
+1. Open Hardcover Sync settings. If you are using the development vault, disable **Offline demo**.
 2. In the **Hardcover connection** card, choose **Sign in with Hardcover** and click **Connect**. On mobile, tap **Open Hardcover in browser**. If the browser stays closed, tap **Copy sign-in link** and paste it into your browser. Approve read access and allow the browser to return to Obsidian. Keep the same vault open until it shows **Connected**. Existing personal-token setups can continue to use **Personal API token**.
 3. Choose a destination folder and run **Preview reading note changes**.
 4. Run **Sync reading records now**. Optionally enable polling while Obsidian is open.
@@ -41,7 +54,7 @@ hardcover_url: https://hardcover.app/books/the-book-slug
 
 The ID is the **book ID**, not a user-book, edition, or list ID. Matching searches the vault outside excluded folders and preserves note paths. Ambiguous or contradictory identities are skipped and reported. New notes are created for `to-read`, `currently-reading`, and `read`; existing notes also receive paused/DNF/ignored states. Removed library entries do not delete local notes.
 
-Use **Book folder → Choose folder** to select an existing destination, or enter a new folder path. Under **Excluded folders → Add folder**, select folders to skip during book matching and highlight import, including their subfolders. Keep linked book notes in searched folders so sync can find them and avoid creating a new copy.
+Use **Book folder → Choose folder** to select an existing destination, or enter a new folder path. Under **Excluded folders → Add folder**, select folders to skip during book matching, including their subfolders. Keep linked book notes in searched folders so sync can find them and avoid creating a new copy.
 
 The book ID stays in YAML so sync can match the note after a move or rename. The generated **Reading lists.md** is managed by this plugin.
 
@@ -121,29 +134,15 @@ If you prefer `tp.user.hardcover(tp)`, save this as `hardcover.js` in your confi
 module.exports = tp => tp.app.plugins.getPlugin("hardcover-sync").getTemplateBook(tp.config);
 ```
 
-## Wireless Kindle highlights
-
-Read in KOReader on a compatible jailbroken Oasis. Use the existing [Hardcover plugin](https://github.com/billiam/hardcoverapp.koplugin) to send progress/status/ratings to Hardcover. No routine USB import is part of this design.
-
-For highlights, install Nextcloud Notes on your server and configure [KOReader's Nextcloud Notes export](https://github.com/koreader/koreader/wiki/Nextcloud-notes) with a dedicated app password. Export the desired book's highlights over Wi-Fi.
-
-Enable **Nextcloud highlights** in this plugin and enter your Nextcloud root URL, username, and another app password through the secret picker. Open the corresponding book note and run **Link current book to a Nextcloud note** to choose the exact export. Then run **Import linked Nextcloud highlights**, or sync Hardcover to refresh linked highlights too.
-
-Only explicitly linked IDs are imported. The marked **Kindle highlights** section is replaced from the Nextcloud export; put personal comments outside it. Physical books require no Nextcloud setup. Highlights reach Nextcloud when you export them from KOReader; the importer does not trigger device exports.
-
-## Goodreads
-
-The optional **Collect Goodreads updates** setting creates a local queue for the unified Hardcover library, including physical books. Review it with **Review Goodreads update queue**. Search links open Goodreads, and you can acknowledge updates after applying them manually. First enablement queues the current library.
-
-**Automatic browser posting is not implemented.** The investigation and proposed account/edition matching and verification workflow are in [docs/design.md](docs/design.md). The queue is preparation for that adapter, not proof of delivery.
-
 ## Status and privacy
 
-OAuth sign-in and a live sync preview have been verified on macOS, and browser sign-in has been confirmed on iOS. Android and multiple-vault callback routing still need testing. See [the design notes](docs/design.md).
+OAuth sign-in and a live sync preview have been verified on macOS, and browser sign-in has been confirmed on iOS. Full mobile sync, Android, multiple-vault callback routing, and live OAuth refresh/reconnect still need testing. Automated tests cover OAuth refresh and revocation. See [the submission assessment](docs/community-submission.md).
 
-A Hardcover account is required for live reading sync. The plugin contacts Hardcover to fetch your reading records and book metadata, and can contact your configured Nextcloud server to retrieve linked highlights. Obsidian loads remote cover images from the URLs supplied by Hardcover when it renders them in notes. The Goodreads queue stores metadata locally and opens Goodreads search links only when clicked.
+A Hardcover account is required for live reading sync. The plugin contacts Hardcover to fetch your reading records and book metadata. Obsidian loads remote cover images from the URLs supplied by Hardcover when it renders them in notes.
 
-The plugin has no telemetry, embedded browser, or background service. Polling runs only while Obsidian and the plugin are running. OAuth credentials are stored in Obsidian's secret store. Settings save the public client ID and secret names. Imported reading records and highlights live in the vault and may be copied by your vault sync or backup tools.
+Previously imported highlights remain in your notes as ordinary content. The plugin does not import or refresh highlights.
+
+The plugin has no telemetry, embedded browser, or background service. Polling runs only while Obsidian and the plugin are running. OAuth credentials are stored in Obsidian's secret store. Settings save the public client ID and secret names. Imported reading records live in the vault and may be copied by your vault sync or backup tools.
 
 Lat.md's implemented-state graph starts in [lat.md/lat.md](lat.md/lat.md). CodeGraph indexes source code; run `codegraph explore "your question"` before locating or reading code and `codegraph sync .` after changes. Lat's generated Codex hooks may need to be trusted through `/hooks`.
 

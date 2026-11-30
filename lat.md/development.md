@@ -14,9 +14,9 @@ Builds copy plugin artifacts into an existing owned dev vault. Watch mode suppor
 
 The local check runs [[eslint.config.mjs|Obsidian's recommended ESLint rules]], the unit tests, the production build and Lat validation.
 
-[[src/core.test.ts]] covers note identity, conflict handling, cleared ratings, paused books, property and path validation, highlight replacement, and Goodreads outbox behaviour.
+[[src/core.test.ts]] covers note identity, conflict handling, cleared ratings, paused books, property and path validation, and preservation of previously imported highlights.
 
-[[src/api.test.ts]] covers account scoping, pagination, partial GraphQL failure, incomplete metadata, and Nextcloud endpoint and response validation. These tests use synthetic data; they do not verify a real Hardcover account, Nextcloud deployment, or Kindle.
+[[src/api.test.ts]] covers account scoping, pagination, partial GraphQL failure, and incomplete metadata. These tests use synthetic data; they do not verify a real Hardcover account or Kindle.
 
 An Obsidian UI smoke test verified settings, a read-only demo preview, two new notes, one existing physical-book note updated to read with rating and star, and preservation of personal content. A repeat sync reported no created or updated book notes.
 
@@ -25,3 +25,11 @@ An Obsidian UI smoke test verified settings, a read-only demo preview, two new n
 Lat.md documents implemented behaviour in [[lat.md/lat.md]]. CodeGraph indexes source symbols; use it before searching or reading code to locate implementation and callers.
 
 Run `codegraph sync .` after source changes. Generated indexes, build artifacts, the private dev vault, and Lat build caches are excluded from Git. The generated Lat instruction block and authoring skill remain owned by Lat tooling.
+
+## Release packaging
+
+Releases ship the compiled plugin, manifest, and styles as individual GitHub assets, with matching package, lockfile, manifest, and tag versions.
+
+[[manifest.json]] declares Obsidian 1.11.5 or later and mobile support. The plugin uses browser APIs and Obsidian APIs at runtime; Node is used only for development and builds. [[README.md]] documents installation, account requirements, and network access.
+
+The current submission assessment and outstanding live checks are maintained in [[docs/community-submission.md]], outside the implemented-state graph.

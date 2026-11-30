@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HardcoverClient, NextcloudClient, nextcloudBase } from './api.ts';
+import { HardcoverClient } from './api.ts';
 import type { Http } from './api.ts';
 import { DEFAULT_FIELDS, bookProperties, planSync } from './core.ts';
 
@@ -75,14 +75,4 @@ void test('catalog metadata updates linked notes and genres use only Hardcoverâ€
   assert.deepEqual(updated.frontmatter.tags, ['my-tag']);
   assert.equal(updated.frontmatter.description, 'My summary');
   assert.equal(planSync([books[0]], [updated], 'Books')[0].kind, 'unchanged');
-});
-void test('Nextcloud preserves installation subpaths and rejects insecure or credential-bearing endpoints', () => {
-  assert.equal(nextcloudBase('https://example.com/cloud/'), 'https://example.com/cloud/index.php/apps/notes/api/v1');
-  for (const host of ['http://example.com', 'https://user:pass@example.com', 'https://example.com/?token=secret']) assert.throws(() => nextcloudBase(host));
-});
-void test('Nextcloud validates remote note identity and content read errors', async () => {
-  const client = new NextcloudClient(async () => ({ status: 200, json: { id: 42, title: 'Export', content: '> highlight', error: false } }), 'https://example.com', 'Basic test');
-  assert.equal((await client.note(42)).content, '> highlight');
-  await assert.rejects(client.note(43));
-  await assert.rejects(new NextcloudClient(async () => ({ status: 200, json: { id: 42, title: 'Export', content: 'error text', error: true } }), 'https://example.com', 'Basic test').note(42));
 });

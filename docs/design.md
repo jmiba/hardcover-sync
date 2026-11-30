@@ -2,29 +2,21 @@
 
 Hardcover is the integrator for all reading, including physical books. Obsidian consumes its records. Kindle is one optional input, never the authority for the whole library.
 
-The user chose matching existing notes by Hardcover book ID or URL, creating missing notes in a configurable folder, and investigating direct Goodreads browser posting. Routine USB workflows were rejected. KOReader is acceptable if it provides reliable wireless sync, and Nextcloud Notes was selected for wireless highlights.
+The user chose matching existing notes by Hardcover book ID or URL and creating missing notes in a configurable folder. Highlight importing is outside the plugin’s current scope.
 
 ## Wireless Kindle branch
 
-Intended path: Oasis running KOReader → Hardcover for status/progress/ratings → Obsidian. Separately, KOReader Export Highlights → Nextcloud Notes → the same Obsidian book note.
+Optional upstream path: Oasis running KOReader → Hardcover for status/progress/ratings → Obsidian. This plugin only consumes the records already stored in Hardcover.
 
 The existing [Hardcover KOReader plugin](https://github.com/billiam/hardcoverapp.koplugin) supports progress updates, ratings, and finished states. Its README documents linking each book/edition and optional automatic progress tracking. Reuse this instead of writing another on-device tracker.
 
-[KOReader's Nextcloud Notes export](https://github.com/koreader/koreader/wiki/Nextcloud-notes) uses a server URL, username, and app password. Highlights require an export action in KOReader; this repository does not promise background upload for every new highlight. The Obsidian importer polls linked remote notes after reading sync or on command.
-
-Not yet verified: Oasis generation and firmware, jailbreak eligibility, KOReader installation, book-format compatibility, actual wireless exports, and end-to-end progress. The existing Amazon reader's position is not automatically equivalent to KOReader progress. A jailbreak and change of reader have not been performed.
+Not yet verified: Oasis generation and firmware, jailbreak eligibility, KOReader installation, book-format compatibility, and end-to-end progress. The existing Amazon reader's position is not automatically equivalent to KOReader progress. A jailbreak and change of reader have not been performed.
 
 Do not derive completion from the position of the latest highlight. Do not write KOReader percentages into Hardcover page fields without edition-aware conversion. This plugin imports the progress pages Hardcover reports.
 
-## Goodreads browser posting investigation
+## Goodreads scope
 
-Goodreads has no supported public write API for a new integration. This plugin currently creates an optional local review queue; it never claims queued proposals have been delivered.
-
-Potential adapter: a separate desktop browser companion using a visible, user-authenticated session. Match and pin the exact Goodreads book/edition ID before posting. Read the current shelf/rating, show the change, apply it, then verify the result before acknowledging the queued job. An interrupted or uncertain submission must be reconciled by reading current state before retrying.
-
-[ShelfSync](https://github.com/Lyfts/ShelfSync) is an existing KOReader integration that documents Goodreads support and is useful implementation evidence to inspect before designing a companion. Sending only Kindle activity from ShelfSync would omit physical books, so the preferred general outbound source remains Hardcover. Its actual Goodreads implementation and current site compatibility have not been audited here.
-
-Still required before implementing direct posting: inspect an authenticated Goodreads editing flow; determine the accepted rating precision (do not silently round Hardcover ratings); choose review-text scope; handle account expiry and bot challenges; and test idempotent writes. No account authentication, cookies, or external Goodreads writes have been requested or performed in this setup.
+Goodreads integration is deferred at the user's request because unofficial website access would add too much maintenance. The plugin has no Goodreads queue or posting adapter; its scope is Hardcover reading records in Obsidian.
 
 ## Authentication and release
 
@@ -43,5 +35,4 @@ Use Obsidian SecretStorage for the token pair and keep only non-secret settings 
 ## Source references
 
 - [Hardcover user-book schema](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/GraphQL/Schemas/UserBooks.mdx): status IDs, ratings, starred, reading dates, and progress relationships.
-- [Nextcloud Notes API v1](https://github.com/nextcloud/notes/blob/main/docs/api/v1.md): note IDs, content, endpoints, and errors.
 - [Obsidian secret storage guide](https://github.com/obsidianmd/obsidian-developer-docs/blob/main/en/Plugins/Guides/Store%20secrets.md): secret picker and secret retrieval.

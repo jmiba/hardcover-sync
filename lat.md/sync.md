@@ -1,18 +1,18 @@
 # Reading integration
 
-Hardcover integrates reading records from every format, including physical books; Kindle is an optional upstream branch.
+Hardcover supplies reading records from every format, including physical books.
 
 ## Reading notes
 
 [[src/core.ts#planSync]] matches notes across the vault outside excluded folders by a configured Hardcover book ID or canonical URL and creates missing notes for the three primary reading states.
 
-[[src/main.ts#VaultFolderPicker]] selects the destination and exclusions from existing vault paths. [[src/core.ts#isInFolder]] applies exclusions before book matching or highlight import reads files, including subfolders. The destination must be outside the exclusions.
+[[src/main.ts#VaultFolderPicker]] selects the destination and exclusions from existing vault paths. [[src/core.ts#isInFolder]] applies exclusions before book matching reads files, including subfolders. The destination must be outside the exclusions.
 
 Duplicate identities, contradictory identifiers, and occupied destinations produce conflicts. Existing paused, unfinished, or ignored books are updated without creating new notes for those states. Missing remote books never delete local notes.
 
 [[src/book-template.ts#scanBookNote]] skips invalid YAML and reports the note path during manual sync and preview. The skipped path still counts as occupied. A Hardcover ID or URL in the skipped YAML can also prevent a duplicate note from being created.
 
-The sync changes managed YAML and marked body sections. Personal prose outside those sections, unrelated properties, filenames, and folder placement remain under the user's control. Numeric ratings and the separate starred flag are distinct.
+The sync changes managed YAML and marked body sections. Previously imported highlight blocks and legacy link properties remain intact as unmanaged note content. Personal prose outside those sections, unrelated properties, filenames, and folder placement remain under the user's control. Numeric ratings and the separate starred flag are distinct.
 
 ## Metadata layout
 
@@ -34,7 +34,7 @@ Field blocks use a single blank line between neighboring content blocks and avoi
 
 [[src/book-template.ts#prepareBookTemplate]] selects plain Markdown or Templater when the sync plan calls for new book notes.
 
-The selected source file is skipped during vault matching and highlight discovery. Plain Markdown merges the template's YAML with Hardcover properties before creation. Templater executes its creation routine first, then Hardcover properties are added to the resulting file. Preview validates configuration without executing the template. Later syncs leave template content and personal YAML values in place.
+The selected source file is skipped during vault matching. Plain Markdown merges the template's YAML with Hardcover properties before creation. Templater executes its creation routine first, then Hardcover properties are added to the resulting file. Preview validates configuration without executing the template. Later syncs leave template content and personal YAML values in place.
 
 When Templater's automatic creation trigger is enabled, the destination must be excluded from that trigger so the selected template runs once.
 
@@ -66,22 +66,10 @@ OAuth credentials stay in Obsidian SecretStorage. Refreshes share an in-flight r
 
 [[src/main.ts#HardcoverSync]] verifies the account against the vault's existing binding before storing OAuth credentials. The sync client retries an unauthorized OAuth request once with a refreshed token. Existing personal-token configurations retain their authentication method.
 
-## Highlights
-
-[[src/core.ts#mergeHighlights]] imports explicitly linked Nextcloud Notes exports into one marked section of a book note, preserving all text outside that section.
-
-The Nextcloud branch is optional and does not affect reading records for physical books. The user chooses a remote note through a picker; its ID is stored as a property. Re-importing the same content is idempotent. Damaged or duplicated markers stop replacement.
-
-Imported highlight text is authoritative inside its marked section. Personal commentary belongs outside that section. Nextcloud requests require HTTPS and an app password from Obsidian's secret store.
-
-## Goodreads review queue
-
-[[src/core.ts#updateOutbox]] collects current shelf, rating, and finish-date proposals only when enabled, coalescing subsequent changes by Hardcover book ID.
-
-The first enabled live sync queues the library. The plugin exposes Goodreads search links and manual acknowledgements; it does not post to Goodreads. Demo runs never update this queue. Unsupported states and removed remote books remove stale pending jobs.
-
 ## Plugin lifecycle
 
-[[src/main.ts#HardcoverSync]] provides manual sync, a read-only preview, optional polling while Obsidian is open, Nextcloud linking, and Goodreads queue review.
+[[src/main.ts#HardcoverSync]] provides manual sync, a read-only preview, and optional polling while Obsidian is open.
 
 Polling starts disabled. Concurrent sync operations are rejected, and unloading stops the timer and subsequent note writes. The first successful live sync binds the vault to one Hardcover account. A synthetic offline demo requires no credentials.
+
+Loading saved state retains the account binding, settings, and managed metadata keys. Only settings present in the current defaults are loaded; retired integration settings and Goodreads queue data are discarded on the next save.

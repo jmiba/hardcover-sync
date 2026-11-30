@@ -34,7 +34,7 @@ export async function setupDevVault() {
   }
   await seed(join(DEV_VAULT, '.obsidian/community-plugins.json'), '["hardcover-sync"]\n');
   await seed(join(DEV_VAULT, '.obsidian/app.json'), JSON.stringify({ livePreview: true }, null, 2) + '\n');
-  await seed(join(pluginPath, 'data.json'), JSON.stringify({ settings: { demo: true, polling: false, folder: 'Books', nextcloudEnabled: false, goodreadsQueue: false } }, null, 2) + '\n');
+  await seed(join(pluginPath, 'data.json'), JSON.stringify({ settings: { demo: true, polling: false, folder: 'Books' } }, null, 2) + '\n');
   await seed(join(DEV_VAULT, 'Start here.md'), `# Hardcover Sync development vault
 
 This isolated vault uses synthetic books. No personal vaults or credentials are copied.
@@ -46,9 +46,9 @@ This isolated vault uses synthetic books. No personal vaults or credentials are 
 5. Two missing book notes and **Books/Reading lists.md** should appear.
 6. Sync again: expect zero new notes and zero property updates.
 
-The demo represents both physical and digital books. Hardcover integrates their reading records. KOReader and Nextcloud are optional input branches.
+The demo represents both physical and digital books. Hardcover integrates their reading records.
 
-Live testing: disable **Offline demo** in this vault's plugin settings and configure your own secrets locally. Live API access and device integration still require verification. Do not use this vault for long-term notes.
+Live testing: disable **Offline demo** in this vault's plugin settings and configure your own secrets locally. Live API access still requires verification. Do not use this vault for long-term notes.
 
 Rebuild with npm run build; reload the plugin by disabling and enabling it. npm run dev watches source changes and copies new builds here. Re-running setup preserves existing notes and settings.
 `);

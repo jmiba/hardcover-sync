@@ -147,29 +147,3 @@ export class HardcoverClient {
     throw new Error('Hardcover pagination exceeded the safety limit. No notes were changed.');
   }
 }
-
-export interface CloudNote { id: number; title: string; content: string }
-export function nextcloudBase(value: string): string {
-  const url = new URL(value.trim());
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('Use the HTTPS root URL of your Nextcloud server, without credentials or query parameters.');
-  return url.href.replace(/\/+$/, '') + '/index.php/apps/notes/api/v1';
-}
-export class NextcloudClient {
-  private readonly base: string;
-  private readonly http: Http;
-  private readonly authorization: string;
-  constructor(http: Http, host: string, authorization: string) { this.http = http; this.authorization = authorization; this.base = nextcloudBase(host); }
-  private async get(path: string): Promise<unknown> {
-    const response = await this.http({ url: this.base + path, method: 'GET', headers: { Authorization: this.authorization, Accept: 'application/json' } });
-    checkStatus(response, 'Nextcloud Notes'); return response.json;
-  }
-  async list(): Promise<{ id: number; title: string }[]> {
-    return array(await this.get('/notes?exclude=content')).map(value => { const note = record(value); return { id: integer(note.id), title: string(note.title) }; });
-  }
-  async note(id: number): Promise<CloudNote> {
-    integer(id);
-    const note = record(await this.get(`/notes/${id}`));
-    if (note.error === true || integer(note.id) !== id) throw new Error('Nextcloud could not read the requested note.');
-    return { id, title: string(note.title), content: string(note.content) };
-  }
-}

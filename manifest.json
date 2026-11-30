@@ -1,9 +1,9 @@
 {
   "id": "hardcover-sync",
   "name": "Hardcover Sync",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "minAppVersion": "1.11.5",
-  "description": "Sync reading lists, ratings, and progress from Hardcover with optional Nextcloud highlights.",
+  "description": "Sync reading lists, ratings, and progress from Hardcover.",
   "author": "Jens Mittelbach",
   "isDesktopOnly": false
 }

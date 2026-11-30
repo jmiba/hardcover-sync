@@ -133,32 +133,3 @@ export function renderLists(books: Book[]): string {
   }
   return text;
 }
-
-// @lat: [[sync#Highlights]]
-export function mergeHighlights(current: string, id: number, content: string): string {
-  const start = '<!-- hardcover-sync:highlights:start -->', end = '<!-- hardcover-sync:highlights:end -->';
-  if (content.includes(start) || content.includes(end)) throw new Error('The remote note contains reserved sync markers.');
-  const a = current.indexOf(start), b = current.indexOf(end);
-  if ((a === -1) !== (b === -1) || (a !== -1 && (b < a || current.indexOf(start, a + start.length) !== -1 || current.indexOf(end, b + end.length) !== -1)))
-    throw new Error('Highlight markers are damaged or duplicated. Restore the pair before importing.');
-  const block = `${start}\n## Kindle highlights\n\nSource: Nextcloud Notes ${id}. This section is refreshed from KOReader exports.\n\n${content.trim()}\n${end}`;
-  return a === -1 ? `${current.trimEnd()}\n\n${block}\n` : current.slice(0, a) + block + current.slice(b + end.length);
-}
-
-export interface GoodreadsJob { bookId: number; title: string; authors: string[]; shelf: string; rating: number | null; finished: string | null }
-export function goodreadsJob(book: Book): GoodreadsJob | undefined {
-  const shelf = ({ 1: 'to-read', 2: 'currently-reading', 3: 'read' } as Record<number, string>)[book.status];
-  return shelf ? { bookId: book.id, title: book.title, authors: book.authors, shelf, rating: book.rating, finished: book.finished } : undefined;
-}
-export function updateOutbox(previous: Record<string, string>, pending: GoodreadsJob[], books: Book[]): { baseline: Record<string, string>; pending: GoodreadsJob[] } {
-  const baseline: Record<string, string> = {}, jobs = new Map(pending.map(j => [j.bookId, j]));
-  const present = new Set(books.map(b => b.id));
-  for (const id of jobs.keys()) if (!present.has(id)) jobs.delete(id);
-  for (const book of books) {
-    const job = goodreadsJob(book);
-    if (!job) { jobs.delete(book.id); continue; }
-    const fingerprint = JSON.stringify(job); baseline[String(book.id)] = fingerprint;
-    if (previous[String(book.id)] !== fingerprint) jobs.set(book.id, job);
-  }
-  return { baseline, pending: [...jobs.values()] };
-}

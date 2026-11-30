@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { hideSyncMarkers } from './preview-markers.ts';
-import { DEFAULT_FIELDS, bookProperties, canonicalUrl, isInFolder, mergeHighlights, planSync, updateOutbox, vaultPath } from './core.ts';
+import { DEFAULT_FIELDS, bookProperties, canonicalUrl, isInFolder, planSync, vaultPath } from './core.ts';
 import { DEMO_BOOKS } from './demo.ts';
 import type { Frontmatter } from './core.ts';
 import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, bookOutput, planBookLayout, renderBookBody, resolveLayout } from './book-layout.ts';
@@ -235,19 +235,19 @@ void test('unsafe paths and duplicate/reserved property mappings are rejected', 
   assert.throws(() => planSync(DEMO_BOOKS, [], 'Books', { ...DEFAULT_FIELDS, rating: 'hardcover_status' }));
   assert.throws(() => planSync(DEMO_BOOKS, [], 'Books', { ...DEFAULT_FIELDS, id: '__proto__' }));
 });
-void test('highlights replace only their marked section; repeat import is idempotent', () => {
-  const before = '# A book\n\nMy personal paragraph.\n';
-  const once = mergeHighlights(before, 42, '> My highlight');
-  assert.equal(mergeHighlights(once, 42, '> My highlight'), once);
-  const twice = mergeHighlights(once + '\nMy later thoughts.\n', 42, '> Changed quote');
-  assert.ok(twice.includes('My personal paragraph.')); assert.ok(twice.includes('My later thoughts.'));
-  assert.ok(!twice.includes('> My highlight')); assert.ok(twice.includes('> Changed quote'));
-  assert.throws(() => mergeHighlights('<!-- hardcover-sync:highlights:start -->\nMy text', 42, 'quote'));
-});
-void test('Goodreads outbox coalesces changes and does not repeat manually acknowledged updates', () => {
-  const first = updateOutbox({}, [], DEMO_BOOKS); assert.equal(first.pending.length, 3);
-  assert.equal(updateOutbox(first.baseline, [], DEMO_BOOKS).pending.length, 0);
-  const changed = updateOutbox(first.baseline, first.pending, [{ ...DEMO_BOOKS[0], rating: 3 }]);
-  assert.equal(changed.pending.length, 1); assert.equal(changed.pending[0].rating, 3);
-  assert.equal(updateOutbox(changed.baseline, changed.pending, [{ ...DEMO_BOOKS[0], status: 4 }]).pending.length, 0);
+
+void test('reading sync preserves previously imported highlights and their legacy link', () => {
+  const book = DEMO_BOOKS[0];
+  const highlights = '<!-- hardcover-sync:highlights:start -->\n## Kindle highlights\n\n> My saved quote\n<!-- hardcover-sync:highlights:end -->';
+  const note = { path: 'Existing.md', body: '# My book\n\n' + highlights + '\n\nMy thoughts.\n',
+    frontmatter: { hardcover_id: book.id, nextcloud_note_id: 42 } };
+  const layout = resolveLayout({ hardcover_description: { placement: 'body' } }, DEFAULT_FIELDS);
+  const [action] = planBookLayout(planSync([book], [note], 'Books'), new Map([[note.path, note]]),
+    DEFAULT_FIELDS, layout, {});
+  const body = renderBookBody(note.body, action.output);
+  assert.ok(body.includes(highlights));
+  assert.ok(body.includes('My thoughts.'));
+  assert.ok(!action.remove.includes('nextcloud_note_id'));
+  assert.equal({ ...note.frontmatter, ...action.output.properties }.nextcloud_note_id, 42);
+  assert.equal(renderBookBody(body, action.output), body);
 });
