@@ -19,7 +19,7 @@ The isolated vault lives in `.dev-vault/` inside this repository and is ignored 
 ## Live reading sync
 
 1. In the dev vault, disable **Offline demo** in Hardcover Sync settings.
-2. Choose **Sign in with Hardcover** under **Hardcover authentication** and click **Connect**. On mobile, tap **Open Hardcover in browser**. If the browser stays closed, tap **Copy sign-in link** and paste it into your browser. Approve read access and allow the browser to return to Obsidian. Keep the same vault open until it shows **Connected**. Existing personal-token setups can continue to use **Personal API token**.
+2. In the **Hardcover connection** card, choose **Sign in with Hardcover** and click **Connect**. On mobile, tap **Open Hardcover in browser**. If the browser stays closed, tap **Copy sign-in link** and paste it into your browser. Approve read access and allow the browser to return to Obsidian. Keep the same vault open until it shows **Connected**. Existing personal-token setups can continue to use **Personal API token**.
 3. Choose a destination folder and run **Preview reading note changes**.
 4. Run **Sync reading records now**. Optionally enable polling while Obsidian is open.
 
@@ -139,7 +139,7 @@ The optional **Collect Goodreads updates** setting creates a local queue for the
 
 ## Status and privacy
 
-OAuth sign-in and a live sync preview have been verified on macOS. The browser callback on mobile is being tested before Community Plugins submission. See [the design notes](docs/design.md).
+OAuth sign-in and a live sync preview have been verified on macOS, and browser sign-in has been confirmed on iOS. Android and multiple-vault callback routing still need testing. See [the design notes](docs/design.md).
 
 A Hardcover account is required for live reading sync. The plugin contacts Hardcover to fetch your reading records and book metadata, and can contact your configured Nextcloud server to retrieve linked highlights. Obsidian loads remote cover images from the URLs supplied by Hardcover when it renders them in notes. The Goodreads queue stores metadata locally and opens Goodreads search links only when clicked.
 

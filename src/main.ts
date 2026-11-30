@@ -457,23 +457,26 @@ class HardcoverSettings extends PluginSettingTab {
     const el = this.containerEl; el.empty(); const settings = this.plugin.config;
     const save = () => { void this.plugin.save().catch(() => new Notice('Could not save Hardcover Sync settings.')); };
     new Setting(el).setName('Offline demo').setDesc('Use synthetic books. No Hardcover or Nextcloud requests and no Goodreads queue updates. Use a separate dev vault for demos.').addToggle(c => c.setValue(settings.demo).onChange(value => { settings.demo = value; save(); }));
-    new Setting(el).setName('Hardcover authentication').addDropdown(control => control
-      .addOption('oauth', 'Sign in with Hardcover').addOption('token', 'Personal API token')
-      .setValue(settings.authMethod).onChange(value => {
-        settings.authMethod = value === 'token' ? 'token' : 'oauth';
-        save();
-        this.display();
-      }));
-    if (settings.authMethod === 'token') {
-      new Setting(el).setName('Hardcover token').setDesc('Select the personal API token you saved in Obsidian.').addComponent(container => new SecretComponent(this.app, container).setValue(settings.tokenSecret).onChange(value => { settings.tokenSecret = value ?? ''; save(); }));
-    } else {
+    const connection = new Setting(el).setName('Hardcover connection').setClass('hardcover-sync-connection');
+    const options = connection.settingEl.createDiv({ cls: 'hardcover-sync-connection-options' });
+    const renderConnectionOptions = () => {
+      options.empty();
+      if (settings.authMethod === 'token') {
+        new Setting(options).setName('Hardcover token')
+          .setDesc('Select the personal API token you saved in Obsidian.')
+          .addComponent(container => new SecretComponent(this.app, container).setValue(settings.tokenSecret).onChange(value => {
+            settings.tokenSecret = value ?? '';
+            save();
+          }));
+        return;
+      }
       const connected = this.plugin.hardcoverConnected;
-      new Setting(el).setName('Hardcover connection').setDesc(connected ? 'Connected on this device.' : 'Sign in and approve read access in your browser.')
+      new Setting(options).setName(connected ? 'Connected on this device' : 'Approve read access in your browser')
         .addButton(button => button.setButtonText(connected ? 'Disconnect' : 'Connect').onClick(() => {
           if (connected) void this.plugin.disconnectHardcover().then(() => this.refreshIfOpen());
           else void this.plugin.startHardcoverSignIn();
         }));
-      const advanced = el.createEl('details', { cls: 'hardcover-sync-advanced-oauth' });
+      const advanced = options.createEl('details', { cls: 'hardcover-sync-advanced-oauth' });
       advanced.createEl('summary', { text: 'Advanced OAuth settings' });
       const customClientLabel = 'Custom OAuth client ID (optional)';
       new Setting(advanced).setName(customClientLabel)
@@ -485,7 +488,17 @@ class HardcoverSettings extends PluginSettingTab {
             save();
           });
         });
-    }
+    };
+    connection.addDropdown(control => {
+      control.selectEl.setAttribute('aria-label', 'Hardcover authentication method');
+      control.addOption('oauth', 'Sign in with Hardcover').addOption('token', 'Personal API token')
+        .setValue(settings.authMethod).onChange(value => {
+          settings.authMethod = value === 'token' ? 'token' : 'oauth';
+          save();
+          renderConnectionOptions();
+        });
+    });
+    renderConnectionOptions();
     new Setting(el).setName('Book folder')
       .setDesc('Create missing book notes and Reading lists.md here. Choose an existing folder or enter a new path.')
       .addText(control => {

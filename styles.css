@@ -2,14 +2,46 @@
 .hardcover-sync-preview li { margin-bottom: 0.4em; }
 .markdown-source-view.is-live-preview .cm-line.hardcover-sync-marker-line { display: none; }
 
+.hardcover-sync-connection-options {
+  grid-column: 1 / -1;
+}
+
+.hardcover-sync-connection-options,
 .hardcover-sync-advanced-oauth {
-  margin-block: var(--size-4-2);
+  margin-block-start: var(--size-4-2);
+  padding-block-start: var(--size-4-2);
+  border-block-start: 1px solid var(--background-modifier-border);
 }
 
 .hardcover-sync-advanced-oauth > summary {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
   cursor: pointer;
+}
+
+.hardcover-sync-connection :is(.hardcover-sync-connection-options, .hardcover-sync-advanced-oauth) > .setting-item {
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.hardcover-sync-connection .hardcover-sync-advanced-oauth > .setting-item {
+  padding-block-start: var(--size-4-2);
+}
+
+.hardcover-sync-connection .hardcover-sync-advanced-oauth .setting-item-info {
+  flex: 1 1 14rem;
+  margin-inline-end: 0;
+}
+
+.hardcover-sync-connection .hardcover-sync-advanced-oauth .setting-item-control {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .hardcover-sync-sign-in-actions {
@@ -24,7 +56,8 @@
   margin-block-start: var(--size-4-3);
 }
 
-.setting-item.hardcover-sync-exclusions {
+.setting-item.hardcover-sync-exclusions,
+.setting-item.hardcover-sync-connection {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
