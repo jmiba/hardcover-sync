@@ -24,6 +24,12 @@ export const BOOK_FIELDS = {
 export type BookField = keyof typeof BOOK_FIELDS;
 export type Placement = 'yaml' | 'body' | 'both' | 'off';
 export type LayoutSettings = Partial<Record<BookField, { placement: Placement; name?: string }>>;
+export const DEFAULT_METADATA_LAYOUT: LayoutSettings = {
+  hardcover_authors: { placement: 'both' },
+  hardcover_cover_url: { placement: 'both' },
+  hardcover_description: { placement: 'body' },
+  hardcover_genres: { placement: 'both' }
+};
 export type ManagedKeys = Record<string, string[]>;
 export function writesYaml(placement: Placement): boolean {
   return placement === 'yaml' || placement === 'both';
@@ -92,6 +98,21 @@ function renderField(field: SlotField, value: unknown): string {
     : typeof value === 'boolean' ? (value ? 'Yes' : 'No')
     : typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   return escapeMarkdown(field === 'hardcover_description' ? text : text.replace(/\r?\n/g, ' '));
+}
+
+// @lat: [[sync#Built-in book template]]
+export function defaultBookTemplate(book: Book): string {
+  const title = '# ' + renderField('hardcover_title', book.title);
+  const subtitle = book.catalog.subtitle ? '\n\n## ' + renderField('hardcover_subtitle', book.catalog.subtitle) : '';
+  return title + subtitle + '\n\n' + [
+    bookFieldPlaceholder('hardcover_authors'),
+    bookFieldPlaceholder('hardcover_cover_url'),
+    '## HardCover book info',
+    bookFieldPlaceholder('hardcover_description'),
+    '### Genres',
+    bookFieldPlaceholder('hardcover_genres'),
+    '## My notes'
+  ].join('\n\n') + '\n\n';
 }
 
 // @lat: [[sync#Metadata layout]]

@@ -4,11 +4,11 @@ Import Hardcover reading lists, ratings, stars, progress, and book metadata into
 
 ## Installation for testing
 
-Requires Obsidian 1.11.5 or later and a Hardcover account for live sync. Version 0.1.7 is a prerelease and has not been submitted to the Community directory.
+Requires Obsidian 1.11.5 or later and a Hardcover account for live sync. Version 0.1.8 is a prerelease and has not been submitted to the Community directory.
 
-If you use BRAT, add `jmiba/hardcover-sync` and select version **0.1.7**. For a manual installation:
+If you use BRAT, add `jmiba/hardcover-sync` and select version **0.1.8**. For a manual installation:
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [0.1.7 release](https://github.com/jmiba/hardcover-sync/releases/tag/0.1.7).
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [0.1.8 release](https://github.com/jmiba/hardcover-sync/releases/tag/0.1.8).
 2. Put all three files in your vault's `.obsidian/plugins/hardcover-sync/` folder.
 3. Reload Obsidian, allow community plugins, and enable **Hardcover Sync**.
 4. Follow **Live reading sync** below. Preview changes before the first sync, and keep a backup of existing book notes.
@@ -57,6 +57,14 @@ The ID is the **book ID**, not a user-book, edition, or list ID. Matching search
 Use **Book folder → Choose folder** to select an existing destination, or enter a new folder path. Under **Excluded folders → Add folder**, select folders to skip during book matching, including their subfolders. Keep linked book notes in searched folders so sync can find them and avoid creating a new copy.
 
 The book ID stays in YAML so sync can match the note after a move or rename. The generated **Reading lists.md** is managed by this plugin.
+
+## Built-in book layout
+
+Leave **Book template file** empty and choose **Plain Markdown** to create notes with a title, optional subtitle, authors, cover image, **HardCover book info** containing the description, **Genres**, and **My notes**. No Templater installation is needed.
+
+The default YAML mapping stores all fields except the description. Authors, cover, and genres are also displayed in individual synced body blocks; title and subtitle are initial headings, matching the Templater example. The description appears only in the body. The book ID, URL, reading state, rating, dates, and other catalog fields remain in YAML using their existing property names.
+
+Authors, cover, description, and genres refresh on later syncs. The title/subtitle headings and your personal writing are preserved. Existing notes are not reformatted, and saved custom mappings and template selections are kept when upgrading. New defaults apply to configurations that have no saved metadata layout.
 
 ## Book metadata layout
 
@@ -136,7 +144,7 @@ module.exports = tp => tp.app.plugins.getPlugin("hardcover-sync").getTemplateBoo
 
 ## Status and privacy
 
-OAuth sign-in and a live sync preview have been verified on macOS, and browser sign-in has been confirmed on iOS. Full mobile sync, Android, multiple-vault callback routing, and live OAuth refresh/reconnect still need testing. Automated tests cover OAuth refresh and revocation. See [the submission assessment](docs/community-submission.md).
+OAuth sign-in and a live sync preview have been verified on macOS. The user has confirmed that mobile sync works. Android-specific testing, multiple-vault callback routing, and live OAuth refresh/reconnect remain unverified. Automated tests cover OAuth refresh and revocation. See [the submission assessment](docs/community-submission.md).
 
 A Hardcover account is required for live reading sync. The plugin contacts Hardcover to fetch your reading records and book metadata. Obsidian loads remote cover images from the URLs supplied by Hardcover when it renders them in notes.
 

@@ -1,6 +1,6 @@
 # Community submission assessment
 
-Version 0.1.7 is a prerelease for the simplified Hardcover-only integration. It is packaged for beta testing; a final live acceptance pass is recommended before Community submission.
+Version 0.1.8 is a prerelease with the built-in book layout and default YAML mapping. It is packaged for beta testing; a final live acceptance pass is recommended before Community submission.
 
 ## Prepared
 
@@ -10,14 +10,18 @@ Version 0.1.7 is a prerelease for the simplified Hardcover-only integration. It 
 - Read-only Hardcover OAuth scopes with PKCE; credentials in Obsidian SecretStorage. A personal token remains available as an alternative.
 - README disclosure of the Hardcover account requirement, Hardcover network requests, external cover images, and vault storage. No client telemetry or automatic plugin updating.
 - Runtime uses Obsidian and browser APIs rather than Node/Electron. The SecretStorage APIs used are available before the declared minimum Obsidian version.
-- Local validation runs ESLint, 25 unit tests, TypeScript compilation, production build, and Lat graph validation.
+- Local validation runs ESLint, 28 unit tests, TypeScript compilation, production build, and Lat graph validation.
+
+## Confirmed live checks
+
+The user confirmed that mobile sync works. The mobile platform was not specified in that confirmation; earlier iOS browser sign-in was also confirmed.
 
 ## Outstanding acceptance checks
 
 - Install the published assets in a clean test vault and confirm the removed Goodreads and highlight controls are absent.
 - Run a live Hardcover preview, initial sync, and repeat sync; verify personal content and existing highlights survive. Synthetic tests cover preservation and repeat planning, but do not replace the live pass.
 - Exercise a live access-token refresh, disconnect/revocation, and reconnect. These paths have automated tests; end-to-end verification remains outstanding.
-- Run a complete mobile sync with secure credential storage. iOS browser sign-in has been confirmed, but Android and multi-vault callback routing remain unverified.
+- Record Android-specific and multi-vault callback checks separately; the general mobile sync path has been confirmed by the user.
 - Review the directory's automated scanner results once submitted. The current local linter reports one advisory warning: the settings tab does not implement the optional declarative settings-search API.
 
 ## Submission route

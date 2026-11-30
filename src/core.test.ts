@@ -5,7 +5,7 @@ import { hideSyncMarkers } from './preview-markers.ts';
 import { DEFAULT_FIELDS, bookProperties, canonicalUrl, isInFolder, planSync, vaultPath } from './core.ts';
 import { DEMO_BOOKS } from './demo.ts';
 import type { Frontmatter } from './core.ts';
-import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, bookOutput, planBookLayout, renderBookBody, resolveLayout } from './book-layout.ts';
+import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, DEFAULT_METADATA_LAYOUT, bookOutput, defaultBookTemplate, planBookLayout, renderBookBody, resolveLayout } from './book-layout.ts';
 import type { BookField, LayoutSettings } from './book-layout.ts';
 import { TemplateBookContext } from './template-book.ts';
 
@@ -55,6 +55,56 @@ void test('Templater receives the current book only during creation of the match
     throw new Error('Template failed');
   }), /Template failed/);
   assert.throws(() => context.get(config), /only while Hardcover Sync is creating/);
+});
+
+void test('the built-in book template matches the requested layout and preserves later personal writing', () => {
+  const book = { ...DEMO_BOOKS[0], catalog: { ...DEMO_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
+  const layout = resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS);
+  const output = bookOutput(book, DEFAULT_FIELDS, layout);
+  const body = renderBookBody(defaultBookTemplate(book), output);
+  const visible = body.replace(/^<!-- hardcover-sync:field:(?:start|end) [a-z_]+ -->\n/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  assert.equal(visible, [
+    '# The Lantern Library \\(demo\\)', '## A Library After Dark', 'Example Author',
+    '![Book cover](<https://example.test/cover.jpg>)', '## HardCover book info',
+    'A librarian discovers a second collection visible only by lantern light\\.',
+    '### Genres', 'Fantasy, Mystery', '## My notes'
+  ].join('\n\n'));
+  const changed = { ...book, authors: ['Updated Author'], catalog: { ...book.catalog, description: 'New description' } };
+  const updated = renderBookBody(body + 'My own paragraph.\n', bookOutput(changed, DEFAULT_FIELDS, layout));
+  assert.ok(updated.includes('Updated Author'));
+  assert.ok(!updated.includes('Example Author'));
+  assert.ok(updated.includes('New description'));
+  assert.ok(updated.endsWith('My own paragraph.\n'));
+  assert.equal(renderBookBody(updated, bookOutput(changed, DEFAULT_FIELDS, layout)), updated);
+});
+
+void test('default YAML duplicates displayed metadata including genres but leaves description body-only', () => {
+  const book = { ...DEMO_BOOKS[0], catalog: { ...DEMO_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
+  const output = bookOutput(book, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS));
+  const expected = bookProperties(book, DEFAULT_FIELDS);
+  delete expected.hardcover_description;
+  assert.deepEqual(output.properties, expected);
+  const body = renderBookBody(defaultBookTemplate(book), output);
+  const note = { path: 'Book.md', body, frontmatter: output.properties };
+  const [action] = planBookLayout(planSync([book], [note], 'Books'), new Map([[note.path, note]]),
+    DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS), { [book.id]: Object.keys(output.properties) });
+  assert.equal(action.kind, 'unchanged');
+  assert.equal(body.match(/## HardCover book info/g)?.length, 1);
+  assert.ok(!body.includes('### Description'));
+});
+
+void test('the built-in book template omits absent subtitles and keeps empty field slots for later metadata', () => {
+  const book = DEMO_BOOKS[1];
+  const template = defaultBookTemplate(book);
+  assert.ok(!template.includes('\n## \n'));
+  assert.ok(!template.includes('null'));
+  const output = bookOutput(book, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS));
+  const body = renderBookBody(template, output);
+  assert.equal(body.match(/^## /gm)?.length, 2);
+  const changed = { ...book, catalog: { ...book.catalog, description: 'Available later', genres: ['History'] } };
+  const updated = renderBookBody(body, bookOutput(changed, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS)));
+  assert.ok(updated.includes('Available later'));
+  assert.ok(updated.includes('History'));
 });
 
 void test('book metadata can move out of YAML and aliases can be renamed repeatedly', () => {

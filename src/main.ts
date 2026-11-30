@@ -6,13 +6,13 @@ import { HardcoverClient } from './api.ts';
 import type { Http } from './api.ts';
 import {
   DEFAULT_FIELDS, isInFolder, planSync,
-  renderLists, textLabel, validateFields, vaultPath
+  renderLists, validateFields, vaultPath
 } from './core.ts';
 import type { Fields, Note } from './core.ts';
 import { DEMO_BOOKS } from './demo.ts';
 import { frontmatter, prepareBookTemplate, renderBookNote, scanBookNote } from './book-template.ts';
 import type { TemplateEngine } from './book-template.ts';
-import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, legacyProperty, planBookLayout, resolveLayout, writesYaml } from './book-layout.ts';
+import { BOOK_FIELDS, DEFAULT_METADATA_LAYOUT, defaultBookTemplate, legacyProperty, planBookLayout, resolveLayout, writesYaml } from './book-layout.ts';
 import type { BookField, LayoutSettings, ManagedKeys, Placement } from './book-layout.ts';
 import { TemplateBookContext } from './template-book.ts';
 import type { TemplateBook, TemplateFiles } from './template-book.ts';
@@ -31,7 +31,7 @@ const DEFAULTS: Settings = {
   tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30, demo: false,
   authMethod: 'oauth', oauthClientId: '', oauthSecretId: '',
   fields: DEFAULT_FIELDS,
-  templatePath: '', templateEngine: 'markdown', metadataLayout: {}, excludedFolders: []
+  templatePath: '', templateEngine: 'markdown', metadataLayout: DEFAULT_METADATA_LAYOUT, excludedFolders: []
 };
 const http: Http = async request => {
   const response = await requestUrl({ ...request, throw: false });
@@ -114,7 +114,7 @@ export default class HardcoverSync extends Plugin {
   );
   private settingsTab?: HardcoverSettings;
   private signInModal?: HardcoverSignInModal;
-  state: State = { settings: { ...DEFAULTS, fields: { ...DEFAULT_FIELDS }, metadataLayout: {} }, userId: null, managedKeys: {} };
+  state: State = { settings: { ...DEFAULTS, fields: { ...DEFAULT_FIELDS }, metadataLayout: structuredClone(DEFAULT_METADATA_LAYOUT) }, userId: null, managedKeys: {} };
   private busy = false;
   private stopping = false;
   private timer: number | undefined;
@@ -133,7 +133,8 @@ export default class HardcoverSync extends Plugin {
       // Load only active settings and state; retired integrations are dropped on the next save.
       this.state = { userId: raw.userId ?? null, managedKeys: raw.managedKeys ?? {}, settings: {
         ...DEFAULTS, ...saved, authMethod: saved?.authMethod ?? (saved?.tokenSecret ? 'token' : 'oauth'),
-        fields: { ...DEFAULT_FIELDS, ...saved?.fields }
+        fields: { ...DEFAULT_FIELDS, ...saved?.fields },
+        metadataLayout: structuredClone(saved.metadataLayout ?? DEFAULT_METADATA_LAYOUT)
       } };
     }
     this.status = this.addStatusBarItem(); this.status.setText('Hardcover: idle');
@@ -299,9 +300,7 @@ export default class HardcoverSync extends Plugin {
             if (createFromTemplate) {
               await createFromTemplate(action.path, action.book, output, action.remove);
             } else {
-              const info = output.bodyFields.length ? BOOK_INFO_PLACEHOLDER + '\n\n' : '';
-              const body = `\n# ${textLabel(action.book.title)}\n\n${info}## My notes\n\n`;
-              await this.app.vault.create(action.path, renderBookNote(body, output));
+              await this.app.vault.create(action.path, renderBookNote(defaultBookTemplate(action.book), output));
             }
             created++;
           } else if (action.kind === 'update') {

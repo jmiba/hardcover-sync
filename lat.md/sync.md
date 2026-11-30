@@ -18,6 +18,8 @@ The sync changes managed YAML and marked body sections. Previously imported high
 
 [[src/book-layout.ts#bookOutput]] writes the book ID in YAML and places each optional field in YAML, in a marked body section, in both, or only at explicit placeholders.
 
+[[src/book-layout.ts#DEFAULT_METADATA_LAYOUT]] places the description only in the body; authors, cover, and genres use both YAML and body blocks. Other fields default to YAML. Saved layouts, including their custom names, are kept on upgrade.
+
 YAML names can be customized. Saved managed names allow later renaming or removal without guessing from unrelated properties. Existing vaults start from the legacy names. A shared placeholder sets where the book info section appears. Sync reports malformed marker pairs as conflicts.
 
 ## Field placeholders
@@ -37,6 +39,12 @@ Field blocks use a single blank line between neighboring content blocks and avoi
 The selected source file is skipped during vault matching. Plain Markdown merges the template's YAML with Hardcover properties before creation. Templater executes its creation routine first, then Hardcover properties are added to the resulting file. Preview validates configuration without executing the template. Later syncs leave template content and personal YAML values in place.
 
 When Templater's automatic creation trigger is enabled, the destination must be excluded from that trigger so the selected template runs once.
+
+## Built-in book template
+
+[[src/book-layout.ts#defaultBookTemplate]] creates new notes with title, optional subtitle, authors, cover, a description section, genres, and personal notes without requiring Templater.
+
+Title and subtitle headings are escaped creation-time values. Authors, cover, description, and genres use individual placeholders that refresh on sync. Existing note bodies are preserved; the built-in template is used only when no template file is selected.
 
 ## Templater book data
 
