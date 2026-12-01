@@ -2,7 +2,7 @@
 
 Bring your [Hardcover](https://hardcover.app) library into Obsidian. Keep book notes up to date with your reading status, ratings, dates, progress, and book details, while keeping your own notes alongside them.
 
-Hardcover is the source: make reading updates there, then sync them into Obsidian. This includes physical books, ebooks, and audiobooks in your Hardcover library. Edits in Obsidian are not sent back to Hardcover.
+Hardcover is the source for reading records. Make reading updates there, then sync them into Obsidian. This includes physical books, ebooks, and audiobooks. You can opt in to import your Hardcover reviews or publish individual reviews from Obsidian.
 
 ## What you get
 
@@ -57,6 +57,22 @@ For automatic updates, enable **Poll while Obsidian is open**. The default inter
 
 ## Your book notes
 
+### Import your Hardcover reviews
+
+Enable **Import reviews** in **Settings → Hardcover Sync**, then sync. Your own Hardcover reviews appear under `## Review` in their linked notes. Import uses your existing read access. Preview shows which notes are due for a review import or need your attention.
+
+Later syncs update a review you’ve left untouched. If you edit it in Obsidian, your draft stays in the note. If the Hardcover version also changes, sync reports the difference. Removing a review on Hardcover leaves your Obsidian copy in place. To send your edited draft back, use **Publish review to Hardcover** below.
+
+### Publish a review
+
+1. Enable **Publish reviews** in **Settings → Hardcover Sync**. For browser sign-in, disconnect and reconnect to approve library and review write access. For a personal API token, select one with `write:library` and `write:reviews` in addition to the usual read scopes.
+2. Sync reading records once to link this vault to your Hardcover account. Open a linked book note and write your review under a top-level `## Review` heading. The review ends at the next heading of the same or higher level.
+3. Run **Hardcover Sync: Publish review to Hardcover**. Check the destination, the existing review, the outgoing text, and the spoiler flag. Select **Publish review** or **Replace review** when ready.
+
+If the existing review changes after preview, the command shows the latest version for another confirmation. Turning off **Publish reviews** disables the command. Disconnect and reconnect with the option off to return to a read-only browser connection.
+
+### Note layout
+
 New notes start with the title, an optional subtitle, authors, cover, description, genres, and **My notes**. Add your own writing under **My notes** or elsewhere outside the synced blocks.
 
 By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, subtitle, reading details, and other book information.
@@ -96,7 +112,7 @@ If you need a personal API token or your own app registration, see [connection o
 
 ## Privacy
 
-The plugin requests read access to Hardcover to retrieve your library and book details. It does not change your Hardcover account. Book covers load from the image addresses supplied by Hardcover when Obsidian displays them.
+The plugin requests read access to retrieve your library and book details. If you enable review publishing and confirm a preview, the plugin sends the designated review text and spoiler flag to Hardcover. Regular sync and polling only import data. Book covers load from the image addresses supplied by Hardcover when Obsidian displays them.
 
 Credentials are stored in Obsidian’s secret storage. Imported notes stay in your vault and are included in any sync or backup you use for that vault. The plugin has no telemetry.
 

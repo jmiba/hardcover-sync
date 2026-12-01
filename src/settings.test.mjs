@@ -11,11 +11,18 @@ function host() {
   const rows = [];
   class Element {
     isConnected = true;
+    children = [];
     setAttribute() {}
-    empty() { rows.length = 0; }
-    createDiv() { return new Element(); }
-    createEl() { return new Element(); }
-    createSpan() { return new Element(); }
+    empty() { this.children.length = 0; }
+    createDiv(options) { return this.createEl('div', options); }
+    createEl(tag, { cls } = {}) {
+      const child = new Element();
+      child.cls = cls;
+      this.children.push(child);
+      return child;
+    }
+    createSpan(options) { return this.createEl('span', options); }
+    querySelector(selector) { return this.children.find(child => `:scope > .${child.cls}` === selector) ?? null; }
     addEventListener() {}
   }
   class Control {
@@ -34,7 +41,7 @@ function host() {
     settingEl = new Element();
     controlEl = new Element();
     controls = [];
-    constructor() { rows.push(this); }
+    constructor(container) { container?.children.push(this.settingEl); rows.push(this); }
     setName(name) { this.name = name; return this; }
     setDesc(desc) { this.desc = desc; return this; }
     setClass() { return this; }
@@ -47,7 +54,11 @@ function host() {
     addComponent(callback) { callback(new Element()); return this; }
   }
   class PluginSettingTab {
-    constructor(app) { this.app = app; this.containerEl = new Element(); }
+    constructor(app) {
+      this.app = app;
+      this.containerEl = new Element();
+      this.containerEl.empty = () => { rows.length = 0; };
+    }
   }
   let modern = false;
   const module = { exports: {} };
@@ -82,7 +93,7 @@ function host() {
     definition.render?.(setting);
   }
   return { tab, plugin, rows, modernRender, counts: () => ({ saves, schedules, updates }),
-    enableModern() { modern = true; tab.update = () => { updates++; modernRender(); }; } };
+    enableModern(refresh = modernRender) { modern = true; tab.update = () => { updates++; refresh(); }; } };
 }
 
 test('settings definitions are cheap to index and expose connection and per-field search terms', () => {
@@ -107,6 +118,30 @@ test('legacy and modern settings render the same controls and use the correct re
   h.enableModern();
   h.tab.refreshIfOpen();
   assert.equal(h.counts().updates, 1);
+});
+
+test('repeated review toggles refresh the connection and exclusions in place on reused settings rows', () => {
+  const h = host();
+  h.plugin.config.excludedFolders = ['Templates'];
+  h.plugin.hardcoverConnected = true;
+  h.modernRender();
+  const connection = h.rows.find(row => row.name === 'Hardcover connection');
+  const exclusions = h.rows.find(row => row.name === 'Excluded folders');
+  h.enableModern(() => {
+    const definitions = h.tab.getSettingDefinitions();
+    for (const row of [connection, exclusions]) {
+      row.controls.length = 0;
+      definitions.find(definition => definition.name === row.name).render(row);
+    }
+  });
+  const toggle = h.rows.find(row => row.name === 'Publish reviews').controls[0];
+  for (const value of [true, false, true]) toggle.change(value);
+  assert.equal(h.counts().updates, 3);
+  assert.equal(h.plugin.config.reviewPublishing, true);
+  assert.equal(connection.settingEl.children.length, 1);
+  assert.equal(connection.settingEl.children[0].children.length, 2);
+  assert.equal(exclusions.settingEl.children.length, 1);
+  assert.equal(exclusions.settingEl.children[0].children.length, 1);
 });
 
 test('search-rendered metadata controls preserve placement when renaming and persist polling changes', () => {

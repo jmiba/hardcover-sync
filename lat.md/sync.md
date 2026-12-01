@@ -87,3 +87,23 @@ Loading saved state retains the account binding, settings, and managed metadata 
 [[src/settings.ts#HardcoverSettings]] exposes searchable settings on Obsidian 1.13 and later while keeping the same controls available on older supported versions.
 
 Definitions include field IDs and connection aliases for search. Collecting them creates no DOM, reads no vault files, and makes no network requests. The refresh path uses Obsidian's API version check before calling the settings update API. Older hosts render the same rows through the display fallback. The minimum supported version remains 1.11.5.
+
+The connection and exclusions renderers reuse their child containers when Obsidian refreshes an existing row. A review toggle refreshes the connection text without appending another copy of the controls.
+
+## Review publishing
+
+The manual review command publishes one previewed section from a linked book note to the bound Hardcover account. The publishing setting defaults to off.
+
+[[src/review.ts#reviewDraft]] validates the note identity and extracts the top-level review section using Markdown heading boundaries. [[src/api.ts#HardcoverClient#reviewTarget]] resolves one existing entry in the signed-in library and loads the current review. [[src/review-modal.ts#ReviewPreviewModal]] shows the destination, the current and outgoing text, and the spoiler flag.
+
+[[src/oauth.ts#canPublishReviews]] checks the required scopes for browser connections. Opting in requests both scopes at the next sign-in, and scope changes reported during refresh are respected. Personal tokens require both write permissions on Hardcover.
+
+[[src/review.ts#confirmReview]] rechecks the account and entry before applying the preview. Changed remote content requires another confirmation. Local draft changes and closed previews stop the send. [[src/api.ts#HardcoverClient#publishReview]] updates only review fields and does not retry an uncertain write. [[src/review.test.ts]] covers draft boundaries, target matching, stale previews, and write failures.
+
+## Review import
+
+The separate import setting defaults to off. When enabled, regular sync reads the signed-in account’s review Markdown into the top-level Review section of matched book notes.
+
+[[src/api.ts#HardcoverClient#library]] fetches review fields with the account’s library records. [[src/review.ts#planReviewImport]] adds or fills an empty section on first import and updates an existing section only if it matches the last synchronized fingerprint. Fingerprints are stored per account and book, and matching local and remote text establishes a baseline without rewriting the note.
+
+Local drafts and cleared sections are preserved. Diverging local and remote text is reported for manual reconciliation. Missing Hardcover reviews leave local text intact. Legacy reviews without Markdown and Markdown that would escape the section are skipped and reported. Preview reports imports without writing. Publishing local edits remains a separate confirmed command.

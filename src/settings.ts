@@ -45,7 +45,8 @@ export class HardcoverSettings extends PluginSettingTab {
   private connection(setting: Setting): void {
     const settings = this.plugin.config;
     setting.setClass('hardcover-sync-connection');
-    const options = setting.settingEl.createDiv({ cls: 'hardcover-sync-connection-options' });
+    const options = setting.settingEl.querySelector<HTMLElement>(':scope > .hardcover-sync-connection-options')
+      ?? setting.settingEl.createDiv({ cls: 'hardcover-sync-connection-options' });
     const renderOptions = () => {
       options.empty();
       if (settings.authMethod === 'token') {
@@ -58,7 +59,9 @@ export class HardcoverSettings extends PluginSettingTab {
         return;
       }
       const connected = this.plugin.hardcoverConnected;
-      new Setting(options).setName(connected ? 'Connected on this device' : 'Approve read access in your browser')
+      const connection = connected ? 'Connected on this device' : settings.reviewPublishing
+        ? 'Approve library and review access in your browser' : 'Approve read access in your browser';
+      new Setting(options).setName(connection)
         .addButton(button => button.setButtonText(connected ? 'Disconnect' : 'Connect').onClick(() => {
           if (connected) void this.plugin.disconnectHardcover().then(() => this.refreshIfOpen());
           else void this.plugin.startHardcoverSignIn();
@@ -99,9 +102,11 @@ export class HardcoverSettings extends PluginSettingTab {
         addFolder(path);
       });
     }));
-    const list = setting.settingEl.createEl('ul', {
-      cls: 'hardcover-sync-excluded-folders', attr: { 'aria-label': 'Excluded folder paths' }
-    });
+    const list = setting.settingEl.querySelector<HTMLElement>(':scope > .hardcover-sync-excluded-folders')
+      ?? setting.settingEl.createEl('ul', {
+        cls: 'hardcover-sync-excluded-folders', attr: { 'aria-label': 'Excluded folder paths' }
+      });
+    list.empty();
     const addFolder = (folder: string): void => {
       const item = list.createEl('li');
       item.createSpan({ cls: 'hardcover-sync-excluded-path', text: folder });
@@ -128,6 +133,19 @@ export class HardcoverSettings extends PluginSettingTab {
       general: [
         { name: 'Hardcover connection', aliases: ['Sign in', 'Connect', 'Disconnect', 'Hardcover token', 'Personal API token', 'Custom OAuth client ID'],
           render: setting => this.connection(setting) },
+        { name: 'Import reviews', desc: 'Copy your Hardcover reviews into Review sections during sync. Local edits are preserved.',
+          render: setting => { setting.addToggle(control => control.setValue(settings.reviewImport === true).onChange(value => {
+            settings.reviewImport = value;
+            this.save();
+          })); } },
+        { name: 'Publish reviews', desc: 'Enable manual review publishing. Reconnect browser sign-in to change permissions, or select a token with library and review write access.',
+          aliases: ['Publish review to Hardcover', 'Write access'], render: setting => {
+            setting.addToggle(control => control.setValue(settings.reviewPublishing === true).onChange(value => {
+              settings.reviewPublishing = value;
+              this.save();
+              this.refreshIfOpen();
+            }));
+          } },
         { name: 'Book folder', desc: 'Create missing book notes and Reading lists.md here. Choose an existing folder or enter a new path.',
           render: setting => {
             setting.addText(control => {

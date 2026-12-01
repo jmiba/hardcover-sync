@@ -2,6 +2,16 @@ import type { Book, BookCatalog } from './core.ts';
 
 export interface HttpResponse { status: number; json: unknown; headers?: Record<string, string> }
 export type Http = (request: { url: string; method: string; headers: Record<string, string>; body?: string }) => Promise<HttpResponse>;
+export interface ReviewTarget {
+  entryId: number;
+  bookId: number;
+  title: string;
+  slug: string;
+  markdown: string | null;
+  legacyReview: string | null;
+  spoilers: boolean;
+  visibility: number;
+}
 export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('The server returned an invalid object.');
   return value as Record<string, unknown>;
@@ -92,11 +102,12 @@ export class HardcoverClient {
     if (body.errors !== undefined || body.error !== undefined) throw new Error('Hardcover rejected the query. Check token read permissions and current API schema.');
     return record(body.data);
   }
-  private async request(token: string, body: string): Promise<HttpResponse> {
+  private async request(token: string, body: string, beforeSend?: () => void): Promise<HttpResponse> {
     const delay = 1100 - (Date.now() - this.lastRequest); if (delay > 0) await this.pause(delay);
     this.lastRequest = Date.now();
     const bearer = token.trim().replace(/^Bearer\s+/i, '');
     if (!bearer || /[\r\n]/.test(bearer)) throw new Error('Select a valid Hardcover API secret in settings.');
+    beforeSend?.();
     return this.http({
       url: 'https://api.hardcover.app/v1/graphql', method: 'POST',
       headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' }, body
@@ -107,13 +118,68 @@ export class HardcoverClient {
     if (me.length !== 1) throw new Error('Hardcover did not identify exactly one signed-in user.');
     return integer(record(me[0]).id);
   }
-  async library(): Promise<{ userId: number; books: Book[] }> {
+  async reviewTarget(userId: number, draft: { bookId?: number; slug?: string }): Promise<ReviewTarget> {
+    const bookFilter = draft.bookId !== undefined ? { book_id: { _eq: draft.bookId } }
+      : { book: { slug: { _eq: draft.slug } } };
+    if (draft.bookId === undefined && !draft.slug) throw new Error('A Hardcover book ID or URL is required.');
+    const data = await this.query(`query ReviewTarget($where: user_books_bool_exp!) {
+      user_books(where: $where, limit: 2) {
+        id user_id book_id has_review review_markdown review_raw review review_has_spoilers privacy_setting_id
+        book { title slug }
+      }
+    }`, { where: { user_id: { _eq: userId }, ...bookFilter } });
+    const rows = array(data.user_books);
+    if (rows.length === 0) throw new Error('This book is not in the signed-in Hardcover library. Check its link or add it in Hardcover first.');
+    if (rows.length !== 1) throw new Error('More than one Hardcover library entry matches this note.');
+    const entry = record(rows[0]);
+    const book = record(entry.book);
+    const bookId = integer(entry.book_id);
+    const slug = string(book.slug);
+    if (integer(entry.user_id) !== userId || (draft.bookId !== undefined && draft.bookId !== bookId) ||
+      (draft.slug !== undefined && draft.slug !== slug)) throw new Error('The book note and Hardcover library entry do not match. Check the ID and URL.');
+    const markdown = optionalText(entry.review_markdown);
+    const legacyReview = markdown ? null : optionalText(entry.review_raw) || optionalText(entry.review);
+    if (typeof entry.review_has_spoilers !== 'boolean' || typeof entry.has_review !== 'boolean' ||
+      (entry.has_review && !markdown && !legacyReview)) throw new Error('Hardcover did not provide a readable current review. Check it on Hardcover before replacing it.');
+    return { entryId: integer(entry.id), bookId, title: string(book.title), slug, markdown, legacyReview,
+      spoilers: entry.review_has_spoilers, visibility: integer(entry.privacy_setting_id) };
+  }
+
+  async publishReview(target: ReviewTarget, markdown: string, spoilers: boolean, beforeSend: () => void): Promise<void> {
+    if (!markdown.trim()) throw new Error('Enter review text before publishing.');
+    const token = typeof this.token === 'string' ? this.token : await this.token();
+    const query = `mutation PublishReview($id: Int!, $object: UserBookUpdateInput!) {
+      update_user_book(id: $id, object: $object) { id error user_book { id book_id review_markdown review_has_spoilers } }
+    }`;
+    let response: HttpResponse;
+    // A write may have succeeded even if the response is lost. Never retry it automatically.
+    const uncertain = new Error('Could not confirm publication. Open a new preview to check Hardcover before trying again.');
+    try {
+      response = await this.request(token, JSON.stringify({ query, variables: {
+        id: target.entryId, object: { review_markdown: markdown, review_has_spoilers: spoilers }
+      } }), beforeSend);
+    } catch (error) {
+      if (error instanceof ReviewCancelled) throw error;
+      throw uncertain;
+    }
+    if (response.status === 401 || response.status === 403) throw new Error('Hardcover denied write access. Check the connection’s library and review permissions.');
+    if (response.status !== 200) throw uncertain;
+    const body = jsonObject(response.json);
+    const result = jsonObject(jsonObject(body?.data)?.update_user_book);
+    const entry = jsonObject(result?.user_book);
+    if (result?.error || body?.errors !== undefined || body?.error !== undefined || result?.id !== target.entryId ||
+      entry?.id !== target.entryId || entry.book_id !== target.bookId || entry.review_markdown !== markdown ||
+      entry.review_has_spoilers !== spoilers) throw uncertain;
+  }
+
+  async library(importReviews = false): Promise<{ userId: number; books: Book[] }> {
     const userId = await this.viewer(), books: Book[] = [], seen = new Set<number>();
     let after = 0;
     for (let page = 0; page < 1000; page++) {
       const data = await this.query(`query Library($user: Int!, $after: Int!) {
         user_books(where: {user_id: {_eq: $user}, id: {_gt: $after}}, order_by: {id: asc}, limit: 100) {
           id book_id status_id rating starred date_added first_started_reading_date last_read_date
+          ${importReviews ? 'has_review review_markdown' : ''}
           user_book_reads(order_by: {id: desc}, limit: 1) { progress_pages }
         }
       }`, { user: userId, after });
@@ -132,6 +198,10 @@ export class HardcoverClient {
         if (rowId <= after || seen.has(id) || !book) throw new Error('Hardcover returned inconsistent pagination or missing book metadata. No notes were changed.');
         after = rowId; seen.add(id);
         if (typeof row.starred !== 'boolean') throw new Error('Hardcover returned an invalid starred flag.');
+        if (importReviews && (typeof row.has_review !== 'boolean' ||
+          (row.review_markdown !== null && typeof row.review_markdown !== 'string'))) {
+          throw new Error('Hardcover returned incomplete review data. No notes were changed.');
+        }
         const reads = array(row.user_book_reads);
         books.push({ id, title: string(book.title), slug: string(book.slug),
           catalog: bookCatalog(book),
@@ -139,7 +209,8 @@ export class HardcoverClient {
           status: integer(row.status_id), rating: numberOrNull(row.rating, 5), starred: row.starred,
           dateAdded: date(row.date_added ?? null),
           started: date(row.first_started_reading_date), finished: date(row.last_read_date),
-          progressPages: reads.length ? numberOrNull(record(reads[0]).progress_pages, Number.MAX_SAFE_INTEGER) : null
+          progressPages: reads.length ? numberOrNull(record(reads[0]).progress_pages, Number.MAX_SAFE_INTEGER) : null,
+          ...(importReviews && { review: { markdown: optionalText(row.review_markdown), hasReview: row.has_review === true } })
         });
       }
       // Continue even for short pages: servers may cap results below the requested limit.
@@ -147,3 +218,5 @@ export class HardcoverClient {
     throw new Error('Hardcover pagination exceeded the safety limit. No notes were changed.');
   }
 }
+
+export class ReviewCancelled extends Error {}

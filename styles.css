@@ -1,5 +1,12 @@
 .hardcover-sync-preview { max-height: 60vh; overflow: auto; }
 .hardcover-sync-preview li { margin-bottom: 0.4em; }
+.hardcover-sync-review-preview { max-height: 48vh; overflow: auto; }
+.hardcover-sync-review-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--size-4-3);
+  background: var(--background-secondary);
+}
 .markdown-source-view.is-live-preview .cm-line.hardcover-sync-marker-line { display: none; }
 
 .hardcover-sync-connection-options {

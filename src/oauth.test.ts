@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import type { Http } from './api.ts';
 import { HardcoverClient } from './api.ts';
-import { HardcoverOAuth, OAUTH_REDIRECT, resolveOAuthClientId } from './oauth.ts';
+import { canPublishReviews, HardcoverOAuth, OAUTH_REDIRECT, resolveOAuthClientId } from './oauth.ts';
 
 const issuer = 'https://api.hardcover.app';
 const tokens = { access_token: 'access-new', refresh_token: 'refresh-new', expires_in: 120, token_type: 'Bearer' };
@@ -58,6 +58,22 @@ void test('invalid issuer, denied consent and expired sign-in cannot exchange a 
   const expired = await callback();
   now += 600_001;
   await assert.rejects(oauth.complete(expired), /expired/);
+});
+
+void test('review consent is opt-in and a later narrower scope disables publishing', async () => {
+  let stored = '';
+  let response = { ...tokens, scope: 'read:library write:library write:reviews' };
+  const oauth = new HardcoverOAuth(async () => ({ status: 200, json: response }), () => stored, value => { stored = value; }, () => 0);
+  assert.equal(canPublishReviews(oauth.session()), false);
+  const url = new URL(await oauth.begin('app-id', true));
+  assert.equal(url.searchParams.get('scope'), 'read:me:content read:library read:catalog:data write:library write:reviews');
+  const session = await oauth.complete({ state: url.searchParams.get('state')!, iss: issuer, code: 'code' });
+  assert.ok(session);
+  oauth.remember(session);
+  assert.equal(canPublishReviews(oauth.session()), true);
+  response = { ...tokens, scope: 'read:library write:library' };
+  await oauth.accessToken('app-id', session.accessToken);
+  assert.equal(canPublishReviews(oauth.session()), false);
 });
 
 void test('refreshes are shared and replace the token pair before the next request', async () => {

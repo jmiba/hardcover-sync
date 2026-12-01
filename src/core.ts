@@ -7,6 +7,7 @@ export interface Book {
   dateAdded: string | null;
   started: string | null; finished: string | null; progressPages: number | null;
   catalog: BookCatalog;
+  review?: { markdown: string | null; hasReview: boolean };
 }
 export interface BookCatalog {
   subtitle: string | null;
@@ -79,7 +80,7 @@ export function bookProperties(book: Book, fields: Fields): Frontmatter {
 export function sameProperties(fm: Frontmatter, next: Frontmatter): boolean {
   return Object.entries(next).every(([key, value]) => JSON.stringify(fm[key]) === JSON.stringify(value));
 }
-function identity(value: unknown): number | undefined {
+export function identity(value: unknown): number | undefined {
   if ((typeof value !== 'string' && typeof value !== 'number') || !/^[1-9]\d*$/.test(String(value))) return;
   const id = Number(value); return Number.isSafeInteger(id) ? id : undefined;
 }

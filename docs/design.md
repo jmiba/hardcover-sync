@@ -36,3 +36,36 @@ Use Obsidian SecretStorage for the token pair and keep only non-secret settings 
 
 - [Hardcover user-book schema](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/GraphQL/Schemas/UserBooks.mdx): status IDs, ratings, starred, reading dates, and progress relationships.
 - [Obsidian secret storage guide](https://github.com/obsidianmd/obsidian-developer-docs/blob/main/en/Plugins/Guides/Store%20secrets.md): secret picker and secret retrieval.
+
+## Implementation priorities informed by the other Hardcover plugin
+
+The [Hardcover Community plugin](https://community.obsidian.md/plugins/hardcover) documents incremental fetching, a limited test sync, separate book and edition fields, and author or series grouping. These are useful design references. Hardcover Sync should keep matching notes by book ID or URL, preserve where users put their notes, and manage only designated properties and body sections.
+
+### 1. Measure repeat sync, then prototype incremental fetching
+
+Hardcover Sync downloads the whole library and its catalog metadata before planning changes. First measure request counts and time spent fetching reading records, fetching catalog data, and scanning local notes on first and repeat syncs in a large library. This will show whether incremental fetching or reducing catalog requests would save more time.
+
+The other plugin filters library records by `user_books.updated_at` and documents keeping the prior checkpoint when a run fails. Treat that filter as a candidate optimization. Verify on a test account whether it catches progress-only edits to reading sessions, rating and status changes, rereads, cleared values, and edition changes. Catalog corrections and removed library entries need separate coverage. [Query builder](https://github.com/aliceinwaterdeep/obsidian-hardcover/blob/main/src/api/QueryBuilder.ts) · [Sync process](https://github.com/aliceinwaterdeep/obsidian-hardcover#sync-process)
+
+Before shipping, compare incremental results with a full sync on the same inputs. An incremental batch needs a complete account-specific baseline to build `Reading lists.md` and reason about missing records. Keep a full reconciliation path for first runs, stale or invalid state, remote changes the filter cannot see, and local edits or configuration changes that affect matching or rendering. Advance the checkpoint only after a successful apply. Preview must leave it alone. Test tied timestamps, interrupted runs, removed entries, catalog-only updates, and retries. If completeness cannot be demonstrated, keep full library reads and consider independent catalog caching with an explicit refresh.
+
+### 2. Make first-run preview easier to review
+
+Adapt the idea of a small test run to the existing read-only preview. Show totals for creates, updates, and conflicts, with a short expandable sample and a clear way to see every conflict. Limit the display while still using the complete sync plan so identity collisions and list changes remain visible. A short preview should help a user check their folder, mappings, and existing note matches before applying anything. [Test sync documentation](https://github.com/aliceinwaterdeep/obsidian-hardcover#setup)
+
+### 3. Explore optional edition and reread metadata
+
+The other plugin distinguishes works from editions and exposes reread summaries. Check which edition and session fields Hardcover can supply with the current read scopes. Start with an opt-in field or two that solve a concrete problem, such as ISBN or format for the edition actually read, or a read count. Define the source when there are multiple sessions or no linked edition. Keep book ID as the note identity, preserve existing mappings, and exercise upgrades and rereads with different editions. [Template variables](https://github.com/aliceinwaterdeep/obsidian-hardcover#available-variables)
+
+Author and series grouping can wait for a concrete use case. Automatic moving, renaming, and whole-body template regeneration would change the existing-note workflow. The current Markdown and Templater paths already cover custom layouts.
+
+## Optional writeback to Hardcover
+
+The first slice is implemented as **Publish review to Hardcover**. See [the review workflow](../README.md#publish-a-review) and [the implementation overview](../lat.md/sync.md#review-publishing). The official API uses `write:library` for the user-book update and `write:reviews` for the review fields. [Hardcover API specification](https://github.com/hardcoverapp/hardcover-sdk/blob/main/spec/01-api-surface.md)
+
+Before a public release, verify OAuth consent and publication with a test account, including missing write permissions, existing reviews, visibility and spoiler handling, and an interrupted write. Review deletion remains a separate operation. Hardcover provides a read followed by a write rather than an atomic conditional update, so concurrent edits between those requests remain possible.
+
+### Possible follow-ups
+
+- **Personal reading records.** Consider explicit updates to status, rating, dates, and progress. Selecting an existing edition for a reading session belongs here. Target the specific session and verify which edition belongs to it, especially for rereads. [Hardcover SDK design](https://github.com/hardcoverapp/hardcover-sdk/blob/main/spec/03-sdk-design.md)
+- **Shared catalog edits.** Defer adding or correcting shared book and edition records. Titles, descriptions, ISBNs, and publisher data affect other readers and use separate catalog scopes with role restrictions. If pursued, design a separate submission workflow. [Hardcover capability map](https://github.com/hardcoverapp/hardcover-docs/blob/main/capabilities.json)

@@ -20,7 +20,24 @@ void test('library uses authenticated user scoping, keyset pagination, and keeps
   assert.equal(requests[1].variables.user, 7); assert.equal(requests[3].variables.after, 10);
   assert.match(requests[1].query, /user_id: \{_eq: \$user\}/);
   assert.match(requests[1].query, /\bdate_added\b/);
+  assert.doesNotMatch(requests[1].query, /review_markdown/);
+  assert.equal(result.books[0].review, undefined);
   assert.equal(result.books[0].dateAdded, '2026-10-01');
+});
+
+void test('opted-in review fields come from the authenticated library and incomplete review responses fail closed', async () => {
+  for (const complete of [true, false]) {
+    const responses = [{ me: [{ id: 7 }] }, { user_books: [{ ...row, has_review: true,
+      ...(complete && { review_markdown: 'My review' }) }] }, { books: [catalog] }, { user_books: [] }];
+    const client = new HardcoverClient(async request => {
+      const { query } = JSON.parse(request.body ?? '') as { query: string };
+      if (query.startsWith('query Library')) assert.match(query, /has_review review_markdown/);
+      assert.doesNotMatch(query, /mutation/);
+      return { status: 200, json: { data: responses.shift() } };
+    }, 'token', async () => {});
+    if (complete) assert.deepEqual((await client.library(true)).books[0].review, { markdown: 'My review', hasReview: true });
+    else await assert.rejects(client.library(true), /incomplete review data/);
+  }
 });
 void test('partial GraphQL data and HTTP authentication failures are never accepted as a library', async () => {
   for (const response of [{ status: 200, json: { data: { me: [{ id: 7 }] }, errors: [{ message: 'partial' }] } }, { status: 401, json: {} }, { status: 429, json: {} }]) {
