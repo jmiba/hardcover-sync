@@ -12,6 +12,20 @@ export interface ReviewTarget {
   spoilers: boolean;
   visibility: number;
 }
+
+export function sameReviewText(actual: unknown, expected: string): boolean {
+  const normalize = (text: string): string => text.replace(/\r\n/g, '\n').replace(/^\n+|\n+$/g, '');
+  return typeof actual === 'string' && normalize(actual) === normalize(expected);
+}
+
+export async function reviewResponseWithin<T>(operation: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([operation, new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('Hardcover did not respond in time.')), 15000);
+    })]);
+  } finally { clearTimeout(timer); }
+}
 export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('The server returned an invalid object.');
   return value as Record<string, unknown>;
@@ -21,6 +35,38 @@ function integer(value: unknown): number { if (!Number.isSafeInteger(value) || N
 function string(value: unknown): string { if (typeof value !== 'string') throw new Error('The server returned an invalid string.'); return value; }
 function optionalText(value: unknown): string | null {
   return value == null ? null : string(value);
+}
+function slateReview(value: unknown, depth = 0): string {
+  if (depth > 32) return '';
+  if (Array.isArray(value)) return value.map(node => slateReview(node, depth + 1)).filter(Boolean).join('\n\n');
+  const node = jsonObject(value);
+  if (typeof node?.text === 'string') return node.text;
+  if (!Array.isArray(node?.children)) return '';
+  const children: unknown[] = node.children;
+  const isDocument = children.some(child => Array.isArray(jsonObject(child)?.children));
+  return children.map(child => slateReview(child, depth + 1)).join(isDocument ? '\n\n' : '');
+}
+
+function importedReviewMarkdown(row: Record<string, unknown>, convertHtml: (html: string) => string): string | null {
+  const markdown = optionalText(row.review_markdown);
+  if (markdown?.trim()) return markdown;
+  for (const field of [row.review_raw, row.review]) {
+    const text = optionalText(field);
+    if (!text?.trim()) continue;
+    const first = text.trimStart()[0];
+    if (first === '[' || first === '{') {
+      try {
+        const parsed: unknown = JSON.parse(text);
+        const formatted = slateReview(parsed);
+        if (formatted.trim()) return formatted;
+        if (typeof parsed === 'object' && parsed !== null) continue;
+      } catch { /* The review is ordinary text or Markdown. */ }
+    }
+    if (!/<\/?[a-z][a-z\d-]*(?:\s[^<>]*)?\s*\/?>/i.test(text)) return text;
+    const converted = convertHtml(text);
+    if (converted.trim()) return converted;
+  }
+  return slateReview(row.review_slate).trim() || null;
 }
 function optionalInt(value: unknown): number | null {
   if (value == null) return null;
@@ -108,10 +154,11 @@ export class HardcoverClient {
     const bearer = token.trim().replace(/^Bearer\s+/i, '');
     if (!bearer || /[\r\n]/.test(bearer)) throw new Error('Select a valid Hardcover API secret in settings.');
     beforeSend?.();
-    return this.http({
+    const response = this.http({
       url: 'https://api.hardcover.app/v1/graphql', method: 'POST',
       headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' }, body
     });
+    return beforeSend ? reviewResponseWithin(response) : response;
   }
   async viewer(): Promise<number> {
     const me = array((await this.query('query Viewer { me { id } }')).me);
@@ -153,7 +200,7 @@ export class HardcoverClient {
     }`;
     let response: HttpResponse;
     // A write may have succeeded even if the response is lost. Never retry it automatically.
-    const uncertain = new Error('Could not confirm publication. Open a new preview to check Hardcover before trying again.');
+    const uncertain = new ReviewPublicationUncertain();
     try {
       response = await this.request(token, JSON.stringify({ query, variables: {
         id: target.entryId, object: { review_markdown: markdown, review_has_spoilers: spoilers }
@@ -167,19 +214,20 @@ export class HardcoverClient {
     const body = jsonObject(response.json);
     const result = jsonObject(jsonObject(body?.data)?.update_user_book);
     const entry = jsonObject(result?.user_book);
-    if (result?.error || body?.errors !== undefined || body?.error !== undefined || result?.id !== target.entryId ||
-      entry?.id !== target.entryId || entry.book_id !== target.bookId || entry.review_markdown !== markdown ||
+    if (result?.error || body?.errors !== undefined || body?.error !== undefined ||
+      (result?.id != null && result.id !== target.entryId) || entry?.id !== target.entryId ||
+      entry.book_id !== target.bookId || !sameReviewText(entry.review_markdown, markdown) ||
       entry.review_has_spoilers !== spoilers) throw uncertain;
   }
 
-  async library(importReviews = false): Promise<{ userId: number; books: Book[] }> {
+  async library(convertReviewHtml?: (html: string) => string): Promise<{ userId: number; books: Book[] }> {
     const userId = await this.viewer(), books: Book[] = [], seen = new Set<number>();
     let after = 0;
     for (let page = 0; page < 1000; page++) {
       const data = await this.query(`query Library($user: Int!, $after: Int!) {
         user_books(where: {user_id: {_eq: $user}, id: {_gt: $after}}, order_by: {id: asc}, limit: 100) {
           id book_id status_id rating starred date_added first_started_reading_date last_read_date
-          ${importReviews ? 'has_review review_markdown' : ''}
+          ${convertReviewHtml ? 'has_review review_markdown review_raw review review_slate' : ''}
           user_book_reads(order_by: {id: desc}, limit: 1) { progress_pages }
         }
       }`, { user: userId, after });
@@ -198,7 +246,7 @@ export class HardcoverClient {
         if (rowId <= after || seen.has(id) || !book) throw new Error('Hardcover returned inconsistent pagination or missing book metadata. No notes were changed.');
         after = rowId; seen.add(id);
         if (typeof row.starred !== 'boolean') throw new Error('Hardcover returned an invalid starred flag.');
-        if (importReviews && (typeof row.has_review !== 'boolean' ||
+        if (convertReviewHtml && (typeof row.has_review !== 'boolean' ||
           (row.review_markdown !== null && typeof row.review_markdown !== 'string'))) {
           throw new Error('Hardcover returned incomplete review data. No notes were changed.');
         }
@@ -210,7 +258,7 @@ export class HardcoverClient {
           dateAdded: date(row.date_added ?? null),
           started: date(row.first_started_reading_date), finished: date(row.last_read_date),
           progressPages: reads.length ? numberOrNull(record(reads[0]).progress_pages, Number.MAX_SAFE_INTEGER) : null,
-          ...(importReviews && { review: { markdown: optionalText(row.review_markdown), hasReview: row.has_review === true } })
+          ...(convertReviewHtml && { review: { markdown: importedReviewMarkdown(row, convertReviewHtml), hasReview: row.has_review === true } })
         });
       }
       // Continue even for short pages: servers may cap results below the requested limit.
@@ -220,3 +268,7 @@ export class HardcoverClient {
 }
 
 export class ReviewCancelled extends Error {}
+
+export class ReviewPublicationUncertain extends Error {
+  constructor() { super('Could not confirm publication. Open a new preview to check Hardcover before trying again.'); }
+}

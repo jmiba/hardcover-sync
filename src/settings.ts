@@ -133,7 +133,7 @@ export class HardcoverSettings extends PluginSettingTab {
       general: [
         { name: 'Hardcover connection', aliases: ['Sign in', 'Connect', 'Disconnect', 'Hardcover token', 'Personal API token', 'Custom OAuth client ID'],
           render: setting => this.connection(setting) },
-        { name: 'Import reviews', desc: 'Copy your Hardcover reviews into Review sections during sync. Local edits are preserved.',
+        { name: 'Import reviews', desc: 'Copy your Hardcover reviews into My review sections during sync. Local edits are preserved.',
           render: setting => { setting.addToggle(control => control.setValue(settings.reviewImport === true).onChange(value => {
             settings.reviewImport = value;
             this.save();

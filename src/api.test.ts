@@ -20,7 +20,7 @@ void test('library uses authenticated user scoping, keyset pagination, and keeps
   assert.equal(requests[1].variables.user, 7); assert.equal(requests[3].variables.after, 10);
   assert.match(requests[1].query, /user_id: \{_eq: \$user\}/);
   assert.match(requests[1].query, /\bdate_added\b/);
-  assert.doesNotMatch(requests[1].query, /review_markdown/);
+  assert.doesNotMatch(requests[1].query, /review_markdown|review_raw|review_slate/);
   assert.equal(result.books[0].review, undefined);
   assert.equal(result.books[0].dateAdded, '2026-10-01');
 });
@@ -35,9 +35,39 @@ void test('opted-in review fields come from the authenticated library and incomp
       assert.doesNotMatch(query, /mutation/);
       return { status: 200, json: { data: responses.shift() } };
     }, 'token', async () => {});
-    if (complete) assert.deepEqual((await client.library(true)).books[0].review, { markdown: 'My review', hasReview: true });
-    else await assert.rejects(client.library(true), /incomplete review data/);
+    if (complete) assert.deepEqual((await client.library(text => text)).books[0].review, { markdown: 'My review', hasReview: true });
+    else await assert.rejects(client.library(text => text), /incomplete review data/);
   }
+});
+
+void test('legacy review fields restore import when Hardcover has no Markdown', async () => {
+  const slate = [{ children: [{ text: 'First ' }, { text: 'paragraph.' }] }, { children: [{ text: 'Second paragraph.' }] }];
+  const legacy = [
+    { review_markdown: 'Preferred', review_raw: 'Old copy' },
+    { review_markdown: null, review_raw: 'Legacy text' },
+    { review_markdown: ' ', review: '<p>Legacy <em>HTML</em></p>' },
+    { review_markdown: null, review_slate: slate },
+    { review_markdown: null, review_raw: JSON.stringify(slate) },
+    { review_markdown: null, review_raw: '{"unexpected":true}', review: 'Readable fallback' },
+    { review_markdown: null, review_slate: [] }
+  ];
+  const rows = legacy.map((review, i) => ({ ...row, id: 10 + i, book_id: 20 + i, has_review: true, ...review }));
+  const responses = [{ me: [{ id: 7 }] }, { user_books: rows },
+    { books: rows.map(entry => ({ ...catalog, id: entry.book_id })) }, { user_books: [] }];
+  const client = new HardcoverClient(async request => {
+    const { query } = JSON.parse(request.body ?? '') as { query: string };
+    if (query.startsWith('query Library')) assert.match(query, /review_markdown review_raw review review_slate/);
+    return { status: 200, json: { data: responses.shift() } };
+  }, 'token', async () => {});
+  const { books } = await client.library(html => {
+    assert.equal(html, '<p>Legacy <em>HTML</em></p>');
+    return 'Legacy *HTML*';
+  });
+  assert.deepEqual(books.map(book => book.review?.markdown), [
+    'Preferred', 'Legacy text', 'Legacy *HTML*', 'First paragraph.\n\nSecond paragraph.',
+    'First paragraph.\n\nSecond paragraph.', 'Readable fallback', null
+  ]);
+  assert.equal(books.at(-1)?.review?.hasReview, true);
 });
 void test('partial GraphQL data and HTTP authentication failures are never accepted as a library', async () => {
   for (const response of [{ status: 200, json: { data: { me: [{ id: 7 }] }, errors: [{ message: 'partial' }] } }, { status: 401, json: {} }, { status: 429, json: {} }]) {

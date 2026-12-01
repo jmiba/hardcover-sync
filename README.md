@@ -59,21 +59,21 @@ For automatic updates, enable **Poll while Obsidian is open**. The default inter
 
 ### Import your Hardcover reviews
 
-Enable **Import reviews** in **Settings → Hardcover Sync**, then sync. Your own Hardcover reviews appear under `## Review` in their linked notes. Import uses your existing read access. Preview shows which notes are due for a review import or need your attention.
+Enable **Import reviews** in **Settings → Hardcover Sync**, then sync. New review sections use `## My review` in linked notes. Existing `## Review` sections still work for import and publishing. You can rename them in place. Import uses your existing read access. Preview shows which notes are due for a review import or need your attention.
 
 Later syncs update a review you’ve left untouched. If you edit it in Obsidian, your draft stays in the note. If the Hardcover version also changes, sync reports the difference. Removing a review on Hardcover leaves your Obsidian copy in place. To send your edited draft back, use **Publish review to Hardcover** below.
 
 ### Publish a review
 
 1. Enable **Publish reviews** in **Settings → Hardcover Sync**. For browser sign-in, disconnect and reconnect to approve library and review write access. For a personal API token, select one with `write:library` and `write:reviews` in addition to the usual read scopes.
-2. Sync reading records once to link this vault to your Hardcover account. Open a linked book note and write your review under a top-level `## Review` heading. The review ends at the next heading of the same or higher level.
-3. Run **Hardcover Sync: Publish review to Hardcover**. Check the destination, the existing review, the outgoing text, and the spoiler flag. Select **Publish review** or **Replace review** when ready.
+2. Sync reading records once to link this vault to your Hardcover account. Open a linked book note and write your review under a top-level `## My review` heading. The review ends at the next heading of the same or higher level.
+3. Choose **Publish review to Hardcover** in the open note’s **More options** or right-click menu. You can also run it from the command palette. Check the destination, the existing review, the outgoing text, and the spoiler flag. Select **Publish review** or **Replace review** when ready.
 
 If the existing review changes after preview, the command shows the latest version for another confirmation. Turning off **Publish reviews** disables the command. Disconnect and reconnect with the option off to return to a read-only browser connection.
 
 ### Note layout
 
-New notes start with the title, an optional subtitle, authors, cover, description, genres, and **My notes**. Add your own writing under **My notes** or elsewhere outside the synced blocks.
+New notes use the title, an optional subtitle, authors, cover, description, and genres, followed by **My review** and **My notes**. Keep the text you want to review under **My review** and your other writing under **My notes**.
 
 By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, subtitle, reading details, and other book information.
 

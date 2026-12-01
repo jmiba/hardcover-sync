@@ -1,12 +1,22 @@
 import { parser } from '@lezer/markdown';
 import { canonicalUrl, identity } from './core.ts';
 import type { Book, Note } from './core.ts';
-import { ReviewCancelled } from './api.ts';
+import { ReviewCancelled, ReviewPublicationUncertain, reviewResponseWithin, sameReviewText } from './api.ts';
 import type { HardcoverClient, ReviewTarget } from './api.ts';
+
+const REVIEW_HEADING = '## My review';
+const DUPLICATE_REVIEW = 'Keep only one top-level review section (“## My review” or “## Review”).';
 
 export function reviewDraft(note: Note, idKey: string, urlKeys: string[]): {
   bookId?: number; slug?: string; markdown: string;
 } {
+  const link = reviewIdentity(note, idKey, urlKeys);
+  const markdown = reviewSection(note.body ?? '')?.markdown;
+  if (!markdown?.trim()) throw new Error(`Add text under “${REVIEW_HEADING}” before publishing.`);
+  return { ...link, markdown };
+}
+
+export function reviewIdentity(note: Note, idKey: string, urlKeys: string[]): { bookId?: number; slug?: string } {
   if (note.invalidFrontmatter !== undefined) throw new Error('Fix the book note’s invalid properties before publishing.');
   const rawId = note.frontmatter[idKey];
   const bookId = rawId == null || rawId === '' ? undefined : identity(rawId);
@@ -24,9 +34,7 @@ export function reviewDraft(note: Note, idKey: string, urlKeys: string[]): {
   const slug = url && decodeURIComponent(url.slice('https://hardcover.app/books/'.length));
   if (!bookId && !slug) throw new Error('Add a Hardcover book ID or URL to this note before publishing.');
 
-  const markdown = reviewSection(note.body ?? '')?.markdown;
-  if (!markdown?.trim()) throw new Error('Add text under “## Review” before publishing.');
-  return { bookId, slug, markdown };
+  return { bookId, slug };
 }
 
 function reviewSection(body: string): { start: number; end: number; markdown: string } | undefined {
@@ -34,8 +42,8 @@ function reviewSection(body: string): { start: number; end: number; markdown: st
   let end: number | undefined;
   for (let node = parser.parse(body).topNode.firstChild; node; node = node.nextSibling) {
     const heading = body.slice(node.from, node.to).replace(/\r$/, '');
-    if (node.name === 'ATXHeading2' && /^##[ \t]+Review(?:[ \t]+#+)?[ \t]*$/i.test(heading)) {
-      if (start !== undefined) throw new Error('Keep only one top-level “## Review” section in this note.');
+    if (node.name === 'ATXHeading2' && /^##[ \t]+(?:My[ \t]+)?review(?:[ \t]+#+)?[ \t]*$/i.test(heading)) {
+      if (start !== undefined) throw new Error(DUPLICATE_REVIEW);
       start = node.from + heading.length;
     } else if (start !== undefined && end === undefined && /^(?:ATX|Setext)Heading[12]$/.test(node.name)) {
       end = body.lastIndexOf('\n', node.from - 1) + 1;
@@ -62,11 +70,11 @@ type ReviewImport = { kind: 'skip' } | { kind: 'conflict'; reason: string }
 export async function planReviewImport(body: string, remote: NonNullable<Book['review']>, baseline?: string): Promise<ReviewImport> {
   const markdown = trimReview(remote.markdown ?? '').replace(/\r\n/g, '\n');
   if (!markdown.trim()) return remote.hasReview
-    ? { kind: 'conflict', reason: 'Hardcover has a review without importable Markdown.' }
+    ? { kind: 'conflict', reason: 'Hardcover reports a review but returned no readable text.' }
     : { kind: 'skip' };
   let section;
   try { section = reviewSection(body); } catch {
-    return { kind: 'conflict', reason: 'Keep only one top-level “## Review” section.' };
+    return { kind: 'conflict', reason: DUPLICATE_REVIEW };
   }
   const local = section?.markdown ?? '';
   const fingerprint = await reviewFingerprint(markdown);
@@ -84,11 +92,11 @@ export async function planReviewImport(body: string, remote: NonNullable<Book['r
   const next = section
     ? body.slice(0, section.start) + eol.repeat(2) + replacement + eol.repeat(section.end === body.length ? 1 : 2) + body.slice(section.end)
     : body + (body && !body.endsWith(eol.repeat(2)) ? (body.endsWith(eol) ? eol : eol.repeat(2)) : '')
-      + `## Review${eol}${eol}${replacement}${eol}`;
+      + `${REVIEW_HEADING}${eol}${eol}${replacement}${eol}`;
   try {
     if (reviewSection(next)?.markdown === replacement) return { kind: 'import', fingerprint, body: next };
   } catch { /* The imported text introduced an additional review heading. */ }
-  return { kind: 'conflict', reason: 'The Hardcover review cannot fit inside a single “## Review” section.' };
+  return { kind: 'conflict', reason: `The Hardcover review cannot fit inside a single “${REVIEW_HEADING}” section.` };
 }
 
 export async function confirmReview(
@@ -97,11 +105,19 @@ export async function confirmReview(
   assertPreviewCurrent: () => void
 ): Promise<'published' | 'unchanged' | ReviewTarget> {
   assertPreviewCurrent();
-  if (await client.viewer() !== userId) throw new ReviewCancelled('The Hardcover account changed. Open a new preview.');
-  const latest = await client.reviewTarget(userId, draft);
+  if (await reviewResponseWithin(client.viewer()) !== userId) throw new ReviewCancelled('The Hardcover account changed. Open a new preview.');
+  const latest = await reviewResponseWithin(client.reviewTarget(userId, draft));
   assertPreviewCurrent();
   if (JSON.stringify(previewed) !== JSON.stringify(latest)) return latest;
-  if (latest.markdown === draft.markdown && latest.spoilers === spoilers) return 'unchanged';
-  await client.publishReview(latest, draft.markdown, spoilers, assertPreviewCurrent);
+  if (sameReviewText(latest.markdown, draft.markdown) && latest.spoilers === spoilers) return 'unchanged';
+  try {
+    await client.publishReview(latest, draft.markdown, spoilers, assertPreviewCurrent);
+  } catch (error) {
+    if (!(error instanceof ReviewPublicationUncertain)) throw error;
+    // The mutation may have succeeded. Confirm by reading the same entry once.
+    const saved = await reviewResponseWithin(client.reviewTarget(userId, draft)).catch(() => undefined);
+    if (saved?.entryId !== latest.entryId || saved.bookId !== latest.bookId ||
+      !sameReviewText(saved.markdown, draft.markdown) || saved.spoilers !== spoilers) throw error;
+  }
   return 'published';
 }

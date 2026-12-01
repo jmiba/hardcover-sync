@@ -111,6 +111,7 @@ export function defaultBookTemplate(book: Book): string {
     bookFieldPlaceholder('hardcover_description'),
     '### Genres',
     bookFieldPlaceholder('hardcover_genres'),
+    '## My review',
     '## My notes'
   ].join('\n\n') + '\n\n';
 }

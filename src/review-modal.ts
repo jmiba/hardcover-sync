@@ -1,33 +1,35 @@
-import { App, Modal, Setting } from 'obsidian';
+import { App, Modal, Notice, Setting } from 'obsidian';
 import type { ReviewTarget } from './api.ts';
+import type { confirmReview } from './review.ts';
 
 const VISIBILITY: Record<number, string> = { 1: 'Public', 2: 'Followers', 3: 'Private' };
 
 export class ReviewPreviewModal extends Modal {
-  private active = false;
+  private previewActive = false;
   private spoilers: boolean;
 
   constructor(app: App, private readonly account: number, private target: ReviewTarget,
-    private readonly markdown: string, private readonly publish: (spoilers: boolean) => Promise<void>) {
+    private readonly markdown: string,
+    private readonly publish: (target: ReviewTarget, spoilers: boolean) => Promise<Awaited<ReturnType<typeof confirmReview>> | undefined>) {
     super(app);
     this.spoilers = target.spoilers;
   }
 
-  get isOpen(): boolean { return this.active; }
+  get isPreviewActive(): boolean { return this.previewActive; }
 
   onOpen(): void {
-    this.active = true;
+    this.previewActive = true;
     this.setTitle('Preview review for Hardcover');
     this.render();
   }
 
   onClose(): void {
-    this.active = false;
+    this.previewActive = false;
     this.contentEl.empty();
   }
 
-  showLatest(target: ReviewTarget): void {
-    if (!this.active) return;
+  private showLatest(target: ReviewTarget): void {
+    if (!this.previewActive) return;
     this.target = target;
     this.spoilers = target.spoilers;
     this.render('The Hardcover entry changed. Review the latest version before publishing.');
@@ -45,12 +47,26 @@ export class ReviewPreviewModal extends Modal {
     previews.createEl('h3', { text: 'Review to publish' });
     previews.createEl('pre', { text: this.markdown });
     new Setting(el).setName('Contains spoilers').addToggle(toggle => toggle.setValue(this.spoilers).onChange(value => { this.spoilers = value; }));
+    const status = el.createEl('p', { attr: { role: 'status' } });
+    status.hidden = true;
     new Setting(el)
       .addButton(button => button.setButtonText('Cancel').onClick(() => this.close()))
       .addButton(button => button.setButtonText(this.target.markdown || this.target.legacyReview ? 'Replace review' : 'Publish review')
-        .setCta().onClick(() => {
+        .setCta().onClick(async () => {
           button.setDisabled(true);
-          void this.publish(this.spoilers).finally(() => button.setDisabled(false));
+          status.setText('Checking and publishing your review…');
+          status.hidden = false;
+          try {
+            const result = await this.publish(this.target, this.spoilers);
+            if (typeof result === 'object') this.showLatest(result);
+            else if (result) {
+              if (this.previewActive) this.close();
+              new Notice(result === 'published' ? 'Review published to Hardcover.' : 'This review is already up to date on Hardcover.');
+            }
+          } finally {
+            status.hidden = true;
+            button.setDisabled(false);
+          }
         }));
   }
 }

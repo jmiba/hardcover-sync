@@ -67,7 +67,7 @@ void test('the built-in book template matches the requested layout and preserves
     '# The Lantern Library \\(demo\\)', '## A Library After Dark', 'Example Author',
     '![Book cover](<https://example.test/cover.jpg>)', '## HardCover book info',
     'A librarian discovers a second collection visible only by lantern light\\.',
-    '### Genres', 'Fantasy, Mystery', '## My notes'
+    '### Genres', 'Fantasy, Mystery', '## My review', '## My notes'
   ].join('\n\n'));
   const changed = { ...book, authors: ['Updated Author'], catalog: { ...book.catalog, description: 'New description' } };
   const updated = renderBookBody(body + 'My own paragraph.\n', bookOutput(changed, DEFAULT_FIELDS, layout));
@@ -100,7 +100,7 @@ void test('the built-in book template omits absent subtitles and keeps empty fie
   assert.ok(!template.includes('null'));
   const output = bookOutput(book, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS));
   const body = renderBookBody(template, output);
-  assert.equal(body.match(/^## /gm)?.length, 2);
+  assert.deepEqual(body.match(/^## .+$/gm), ['## HardCover book info', '## My review', '## My notes']);
   const changed = { ...book, catalog: { ...book.catalog, description: 'Available later', genres: ['History'] } };
   const updated = renderBookBody(body, bookOutput(changed, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS)));
   assert.ok(updated.includes('Available later'));

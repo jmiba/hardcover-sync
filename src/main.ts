@@ -1,7 +1,8 @@
 import {
   App, MarkdownView, Modal, Notice, Platform, Plugin,
-  TFile, editorLivePreviewField, requestUrl
+  TFile, editorLivePreviewField, htmlToMarkdown, requestUrl, sanitizeHTMLToDom
 } from 'obsidian';
+import type { Menu } from 'obsidian';
 import { HardcoverClient, ReviewCancelled } from './api.ts';
 import type { Http } from './api.ts';
 import {
@@ -18,7 +19,7 @@ import type { TemplateBook, TemplateFiles } from './template-book.ts';
 import { hideSyncMarkers } from './preview-markers.ts';
 import { canPublishReviews, HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId, REVIEW_SCOPES } from './oauth.ts';
 import { HardcoverSettings } from './settings.ts';
-import { confirmReview, planReviewImport, reviewDraft } from './review.ts';
+import { confirmReview, planReviewImport, reviewDraft, reviewIdentity } from './review.ts';
 import { ReviewPreviewModal } from './review-modal.ts';
 
 interface Settings {
@@ -47,6 +48,18 @@ const http: Http = async request => {
   try { json = response.json; } catch { json = null; }
   return { status: response.status, json, headers: response.headers };
 };
+const PUBLISH_REVIEW_LABEL = 'Publish review to Hardcover';
+
+function reviewUrlKeys(settings: Settings): string[] {
+  const urlKey = resolveLayout(settings.metadataLayout, settings.fields)
+    .find(entry => entry.field === 'hardcover_url' && writesYaml(entry.placement))?.name;
+  return urlKey ? [settings.fields.url, urlKey] : [settings.fields.url];
+}
+
+function isExcludedReviewNote(path: string, settings: Settings): boolean {
+  return (settings.templatePath !== '' && path === vaultPath(settings.templatePath)) ||
+    settings.excludedFolders.some(folder => isInFolder(path, folder));
+}
 class ReportModal extends Modal {
   constructor(app: App, private readonly title: string, private readonly lines: string[]) { super(app); }
   onOpen(): void {
@@ -145,12 +158,20 @@ export default class HardcoverSync extends Plugin {
     this.registerObsidianProtocolHandler(OAUTH_ACTION, params => { void this.finishHardcoverSignIn(params); });
     this.addCommand({ id: 'sync', name: 'Sync reading records now', callback: () => { void this.sync(false); } });
     this.addCommand({ id: 'preview', name: 'Preview reading note changes', callback: () => { void this.sync(true); } });
-    this.addCommand({ id: 'publish-review', name: 'Publish review to Hardcover', checkCallback: checking => {
+    this.addCommand({ id: 'publish-review', name: PUBLISH_REVIEW_LABEL, checkCallback: checking => {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       if (!view?.file) return false;
       if (!checking) void this.previewReview(view);
       return true;
     } });
+    this.registerEvent(this.app.workspace.on('editor-menu', (menu, _editor, info) => {
+      const view = info instanceof MarkdownView ? info : this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (view?.file && view.file === info.file) this.addReviewMenuItem(menu, view);
+    }));
+    this.registerEvent(this.app.workspace.on('file-menu', (menu, file, _source, leaf) => {
+      const view = leaf?.view instanceof MarkdownView ? leaf.view : this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (view?.file === file) this.addReviewMenuItem(menu, view);
+    }));
     this.addRibbonIcon('refresh-cw', 'Sync Hardcover reading records', () => { void this.sync(false); });
     this.app.workspace.onLayoutReady(() => this.schedule());
   }
@@ -259,6 +280,20 @@ export default class HardcoverSync extends Plugin {
     } catch (error) { this.fail(error); }
     finally { this.busy = false; }
   }
+  private addReviewMenuItem(menu: Menu, view: MarkdownView): void {
+    const file = view.file;
+    if (!file) return;
+    const settings = this.config;
+    const path = file.path;
+    try {
+      if (isExcludedReviewNote(path, settings)) return;
+      reviewIdentity(scanBookNote(path, view.getViewData()), settings.fields.id, reviewUrlKeys(settings));
+    } catch { return; }
+    menu.addItem(item => item.setTitle(PUBLISH_REVIEW_LABEL).setIcon('send').onClick(() => {
+      if (view.file === file && file.path === path) void this.previewReview(view);
+    }));
+  }
+
   // @lat: [[sync#Review publishing]]
   private async previewReview(view: MarkdownView): Promise<void> {
     if (this.busy) { new Notice('A Hardcover Sync operation is already running.'); return; }
@@ -274,12 +309,9 @@ export default class HardcoverSync extends Plugin {
       const file = view.file;
       if (!file) return;
       const path = file.path;
-      if ((settings.templatePath && path === vaultPath(settings.templatePath)) ||
-        settings.excludedFolders.some(folder => isInFolder(path, folder))) throw new Error('This note is excluded from Hardcover Sync.');
+      if (isExcludedReviewNote(path, settings)) throw new Error('This note is excluded from Hardcover Sync.');
       validateFields(settings.fields);
-      const urlKey = resolveLayout(settings.metadataLayout, settings.fields)
-        .find(entry => entry.field === 'hardcover_url' && writesYaml(entry.placement))?.name;
-      const urlKeys = urlKey ? [settings.fields.url, urlKey] : [settings.fields.url];
+      const urlKeys = reviewUrlKeys(settings);
       const readDraft = () => reviewDraft(scanBookNote(path, view.getViewData()), settings.fields.id, urlKeys);
       const draft = readDraft();
       const secret = settings.authMethod === 'token' ? this.secret(settings.tokenSecret) : undefined;
@@ -299,27 +331,20 @@ export default class HardcoverSync extends Plugin {
       };
       const client = new HardcoverClient(http, secret ?? (rejected => this.oauth.accessToken(clientId, rejected)));
       if (await client.viewer() !== userId) throw new Error('This vault is linked to another Hardcover account.');
-      let target = await client.reviewTarget(userId, draft);
+      const target = await client.reviewTarget(userId, draft);
       assertCurrent();
       this.reviewModal?.close();
-      const modal = new ReviewPreviewModal(this.app, userId, target, draft.markdown, async spoilers => {
+      const modal: ReviewPreviewModal = new ReviewPreviewModal(this.app, userId, target, draft.markdown, async (previewed, spoilers) => {
         if (this.busy) { new Notice('Wait for the current Hardcover Sync operation to finish.'); return; }
         this.busy = true;
         try {
           const ensurePreview = (): void => {
-            if (!modal.isOpen) throw new ReviewCancelled('Review preview closed.');
+            if (!modal.isPreviewActive) throw new ReviewCancelled('Review preview closed.');
             assertCurrent();
           };
-          const result = await confirmReview(client, userId, draft, target, spoilers, ensurePreview);
-          if (typeof result === 'object') {
-            target = result;
-            modal.showLatest(result);
-            return;
-          }
-          modal.close();
-          new Notice(result === 'published' ? 'Review published to Hardcover.' : 'This review is already up to date on Hardcover.');
+          return await confirmReview(client, userId, draft, previewed, spoilers, ensurePreview);
         } catch (error) {
-          const wasOpen = modal.isOpen;
+          const wasOpen = modal.isPreviewActive;
           if (wasOpen) modal.close();
           if (!this.stopping && (wasOpen || !(error instanceof ReviewCancelled))) this.fail(error);
         } finally { this.busy = false; }
@@ -344,7 +369,7 @@ export default class HardcoverSync extends Plugin {
       const token = (rejected?: string): Promise<string> => this.oauth.accessToken(resolveOAuthClientId(settings.oauthClientId), rejected);
       const library = await new HardcoverClient(
         http, settings.authMethod === 'oauth' ? token : this.secret(settings.tokenSecret)
-      ).library(settings.reviewImport === true);
+      ).library(settings.reviewImport === true ? html => htmlToMarkdown(sanitizeHTMLToDom(html)) : undefined);
       this.assertRunning();
       if (this.state.userId !== null && library.userId !== this.state.userId)
         throw new Error('This plugin is bound to another Hardcover account. Use a separate vault for a different account.');
@@ -372,7 +397,7 @@ export default class HardcoverSync extends Plugin {
           if (!remote || action.kind === 'conflict' || !action.path) continue;
           if (action.kind === 'create') {
             if (remote.markdown?.trim()) reviews.push(`Review available for new note: ${action.path}`);
-            else if (remote.hasReview) reviews.push(`${action.path}: Hardcover has a review without importable Markdown.`);
+            else if (remote.hasReview) reviews.push(`${action.path}: Hardcover reports a review but returned no readable text.`);
             continue;
           }
           const baseline = this.state.reviewBaselines[`${namespace}:${action.book.id}`];
@@ -389,18 +414,25 @@ export default class HardcoverSync extends Plugin {
       let created = 0, updated = 0;
       let reviewsImported = 0;
       const reviewIssues: string[] = [];
-      let keysChanged = false;
+      let stateChanged = false;
       try {
         for (const action of actions) {
           this.assertRunning();
           if (action.kind === 'conflict' || !action.path) continue;
           const { output } = action;
+          const id = String(action.book.id);
+          const reviewKey = `${namespace}:${id}`;
           if (action.kind === 'create') {
             await this.ensureFolder(folder); this.assertRunning();
             if (createFromTemplate) {
               await createFromTemplate(action.path, action.book, output, action.remove);
             } else {
               await this.app.vault.create(action.path, renderBookNote(defaultBookTemplate(action.book), output));
+            }
+            // A newly created note cannot have been edited since the old review import.
+            if (Object.hasOwn(this.state.reviewBaselines, reviewKey)) {
+              delete this.state.reviewBaselines[reviewKey];
+              stateChanged = true;
             }
             created++;
           } else if (action.kind === 'update') {
@@ -413,11 +445,10 @@ export default class HardcoverSync extends Plugin {
             });
             updated++;
           }
-          const id = String(action.book.id);
           const keys = Object.keys(output.properties);
           if (JSON.stringify(managed[id]) !== JSON.stringify(keys)) {
             managed[id] = keys;
-            keysChanged = true;
+            stateChanged = true;
           }
           const remote = action.book.review;
           if (!remote || (!remote.hasReview && !remote.markdown?.trim()) || this.config.reviewImport !== true) continue;
@@ -430,8 +461,7 @@ export default class HardcoverSync extends Plugin {
             reviewIssues.push(`${action.path}: The note’s book link changed during sync.`);
             continue;
           }
-          const key = `${namespace}:${id}`;
-          const baseline = this.state.reviewBaselines[key];
+          const baseline = this.state.reviewBaselines[reviewKey];
           const plan = await planReviewImport(note.body ?? '', remote, baseline);
           if (plan.kind === 'skip') continue;
           if (plan.kind === 'conflict') { reviewIssues.push(`${action.path}: ${plan.reason}`); continue; }
@@ -449,12 +479,12 @@ export default class HardcoverSync extends Plugin {
             reviewsImported++;
           }
           if (baseline !== plan.fingerprint) {
-            this.state.reviewBaselines[key] = plan.fingerprint;
-            keysChanged = true;
+            this.state.reviewBaselines[reviewKey] = plan.fingerprint;
+            stateChanged = true;
           }
         }
       } finally {
-        if (keysChanged) {
+        if (stateChanged) {
           this.state.managedKeys[namespace] = managed;
           await this.save();
         }

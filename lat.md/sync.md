@@ -42,7 +42,7 @@ When Templater's automatic creation trigger is enabled, the destination must be 
 
 ## Built-in book template
 
-[[src/book-layout.ts#defaultBookTemplate]] creates new notes with title, optional subtitle, authors, cover, a description section, genres, and personal notes without requiring Templater.
+[[src/book-layout.ts#defaultBookTemplate]] creates new notes with title, optional subtitle, authors, cover, a description section, and genres. The built-in layout places the empty My review section immediately before My notes.
 
 Title and subtitle headings are escaped creation-time values. Authors, cover, description, and genres use individual placeholders that refresh on sync. Existing note bodies are preserved; the built-in template is used only when no template file is selected.
 
@@ -94,16 +94,26 @@ The connection and exclusions renderers reuse their child containers when Obsidi
 
 The manual review command publishes one previewed section from a linked book note to the bound Hardcover account. The publishing setting defaults to off.
 
+[[src/main.ts#HardcoverSync#addReviewMenuItem]] offers the same action in the open Markdown note's file and editor menus. It checks the configured book ID or URL from the note locally and skips templates and excluded files.
+
 [[src/review.ts#reviewDraft]] validates the note identity and extracts the top-level review section using Markdown heading boundaries. [[src/api.ts#HardcoverClient#reviewTarget]] resolves one existing entry in the signed-in library and loads the current review. [[src/review-modal.ts#ReviewPreviewModal]] shows the destination, the current and outgoing text, and the spoiler flag.
 
 [[src/oauth.ts#canPublishReviews]] checks the required scopes for browser connections. Opting in requests both scopes at the next sign-in, and scope changes reported during refresh are respected. Personal tokens require both write permissions on Hardcover.
 
 [[src/review.ts#confirmReview]] rechecks the account and entry before applying the preview. Changed remote content requires another confirmation. Local draft changes and closed previews stop the send. [[src/api.ts#HardcoverClient#publishReview]] updates only review fields and does not retry an uncertain write. [[src/review.test.ts]] covers draft boundaries, target matching, stale previews, and write failures.
 
+The preview tracks its own active state through open and close hooks. While a request is pending it shows progress. It closes after confirmed publication or when the review already matches. If the mutation response cannot confirm the write, the plugin checks the same entry once without resending the mutation.
+
 ## Review import
 
-The separate import setting defaults to off. When enabled, regular sync reads the signed-in account’s review Markdown into the top-level Review section of matched book notes.
+The separate import setting defaults to off. When enabled, regular sync reads the signed-in account’s review Markdown into the top-level My review section of matched book notes.
+
+New sections use `## My review`. Import and publishing also recognize the legacy `## Review` heading and preserve it in existing notes. A note with both headings is treated as ambiguous.
 
 [[src/api.ts#HardcoverClient#library]] fetches review fields with the account’s library records. [[src/review.ts#planReviewImport]] adds or fills an empty section on first import and updates an existing section only if it matches the last synchronized fingerprint. Fingerprints are stored per account and book, and matching local and remote text establishes a baseline without rewriting the note.
 
-Local drafts and cleared sections are preserved. Diverging local and remote text is reported for manual reconciliation. Missing Hardcover reviews leave local text intact. Legacy reviews without Markdown and Markdown that would escape the section are skipped and reported. Preview reports imports without writing. Publishing local edits remains a separate confirmed command.
+When Hardcover's Markdown field is empty, the library reader falls back to older review text, converts sanitized HTML, or extracts text from Slate editor data. When none of those fields supplies readable text, sync reports the review as unavailable.
+
+Local drafts and cleared sections are preserved. Diverging local and remote text is reported for manual reconciliation. Missing Hardcover reviews leave local text intact. Markdown that would escape the section is skipped and reported. Preview reports imports without writing. Publishing local edits remains a separate confirmed command.
+
+When [[src/main.ts#HardcoverSync#sync]] creates a missing book note, it drops the review fingerprint from the previous note after successful creation. Review import then applies first-import rules to the new note, including protecting a nonempty template section.
