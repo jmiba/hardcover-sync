@@ -19,12 +19,12 @@ export function sameReviewText(actual: unknown, expected: string): boolean {
 }
 
 export async function reviewResponseWithin<T>(operation: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: number | undefined;
   try {
     return await Promise.race([operation, new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('Hardcover did not respond in time.')), 15000);
+      timer = window.setTimeout(() => reject(new Error('Hardcover did not respond in time.')), 15000);
     })]);
-  } finally { clearTimeout(timer); }
+  } finally { window.clearTimeout(timer); }
 }
 export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('The server returned an invalid object.');

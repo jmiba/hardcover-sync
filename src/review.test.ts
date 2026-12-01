@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { clearTimeout, setTimeout } from 'node:timers';
 import { runInNewContext } from 'node:vm';
 import { buildSync } from 'esbuild';
 import { HardcoverClient, ReviewCancelled, ReviewPublicationUncertain } from './api.ts';
 import type { Http, ReviewTarget } from './api.ts';
 import { confirmReview, planReviewImport, reviewDraft } from './review.ts';
+
+// Node runs this test file in isolation and has no Obsidian window.
+Object.defineProperty(globalThis, 'window', { value: { setTimeout, clearTimeout } });
 
 const target: ReviewTarget = { entryId: 99, bookId: 42, title: 'Book', slug: 'book', markdown: 'old', legacyReview: null, spoilers: false, visibility: 1 };
 const draft = { bookId: 42, markdown: 'new' };
