@@ -10,7 +10,7 @@ Hardcover is the source for reading records. Make reading updates there, then sy
 - A **Reading lists.md** overview, grouped by reading status.
 - Book covers, descriptions, authors, genres, and publication details.
 - Your ratings, starred status, reading dates, and progress when available in Hardcover.
-- A **My notes** section for your thoughts, quotes, and links.
+- A **My review** section with optional import and publishing, plus **My notes** for your thoughts, quotes, and links.
 
 You need **Obsidian 1.11.5 or later**, a Hardcover account, and an internet connection to sync. No template plugin is required.
 
@@ -18,17 +18,13 @@ You need **Obsidian 1.11.5 or later**, a Hardcover account, and an internet conn
 
 ### Community plugins
 
-When Hardcover Sync is listed in Obsidian’s plugin browser:
+Install [Hardcover Sync from the Obsidian Community directory](https://community.obsidian.md/plugins/hardcover-sync):
 
 1. Open **Settings → Community plugins → Browse**.
 2. Search for **Hardcover Sync**.
 3. Select **Install**, then **Enable**.
 
-If it is not listed yet, use BRAT or install manually as described below.
-
-### Beta versions with BRAT
-
-To try a prerelease, add `jmiba/hardcover-sync` in BRAT and select the version you want from the [releases page](https://github.com/jmiba/hardcover-sync/releases). This also works before the plugin is available in Community plugins.
+Already installed it from the Community directory? Open **Settings → Community plugins → Check for updates**.
 
 ### Manual installation
 
@@ -59,17 +55,17 @@ For automatic updates, enable **Poll while Obsidian is open**. The default inter
 
 ### Import your Hardcover reviews
 
-Enable **Import reviews** in **Settings → Hardcover Sync**, then sync. New review sections use `## My review` in linked notes. Existing `## Review` sections still work for import and publishing. You can rename them in place. Import uses your existing read access. Preview shows which notes are due for a review import or need your attention.
+Enable **Import reviews** in **Settings → Hardcover Sync**, then run **Sync reading records now**. Sync copies reviews you wrote on Hardcover into **My review** in your book notes, including reviews stored in older Hardcover formats. Import uses your existing read access. **Preview reading note changes** shows which reviews can be imported and flags conflicts.
 
-Later syncs update a review you’ve left untouched. If you edit it in Obsidian, your draft stays in the note. If the Hardcover version also changes, sync reports the difference. Removing a review on Hardcover leaves your Obsidian copy in place. To send your edited draft back, use **Publish review to Hardcover** below.
+Later syncs update untouched imports and restore the Hardcover review when sync recreates a missing book note. If you edit or clear a review in an existing Obsidian note, sync preserves your change. If the Hardcover version also changes, sync reports the difference. Removing a review on Hardcover leaves your Obsidian copy in place.
 
 ### Publish a review
 
 1. Enable **Publish reviews** in **Settings → Hardcover Sync**. For browser sign-in, disconnect and reconnect to approve library and review write access. For a personal API token, select one with `write:library` and `write:reviews` in addition to the usual read scopes.
-2. Sync reading records once to link this vault to your Hardcover account. Open a linked book note and write your review under a top-level `## My review` heading. The review ends at the next heading of the same or higher level.
+2. Sync reading records once to link this vault to your Hardcover account. Open a linked book note and write or edit your review under `## My review`. The review ends at the next heading of the same or higher level. Existing `## Review` headings also work. Use one review heading per note.
 3. Choose **Publish review to Hardcover** in the open note’s **More options** or right-click menu. You can also run it from the command palette. Check the destination, the existing review, the outgoing text, and the spoiler flag. Select **Publish review** or **Replace review** when ready.
 
-If the existing review changes after preview, the command shows the latest version for another confirmation. Turning off **Publish reviews** disables the command. Disconnect and reconnect with the option off to return to a read-only browser connection.
+If the existing review changes after preview, the command shows the latest version for another confirmation. Regular sync and polling only import reviews. Disconnect and reconnect with **Publish reviews** off to return to a read-only browser connection.
 
 ### Note layout
 
@@ -116,7 +112,7 @@ The plugin requests read access to retrieve your library and book details. If yo
 
 Credentials are stored in Obsidian’s secret storage. Imported notes stay in your vault and are included in any sync or backup you use for that vault. The plugin has no telemetry.
 
-To find existing book notes, sync scans local Markdown files for Hardcover IDs and URLs, skipping excluded folders and the selected template. It does not upload your vault’s contents to Hardcover.
+To find existing book notes, sync scans local Markdown files for Hardcover IDs and URLs, skipping excluded folders and the selected template. Matching happens locally.
 
 On mobile, **Copy sign-in link** writes the authorization link to your clipboard only when you press it. The plugin never reads your clipboard.
 
