@@ -10,7 +10,7 @@ const row = { id: 10, book_id: 20, status_id: 3, rating: null, starred: false,
   first_started_reading_date: null, last_read_date: null, user_book_reads: [] };
 const catalog = { id: 20, title: 'Private title', slug: 'private-title', contributions: [] };
 
-// @lat: [[development#Performance measurement tests]]
+// @lat: [[lat.md/development#Development#Validation#Performance measurement tests]]
 void test('first and repeat fetches measure both page types, the terminal page, and actual pacing without changing results', async t => {
   let time = 0;
   t.mock.method(Date, 'now', () => 10000 + time);

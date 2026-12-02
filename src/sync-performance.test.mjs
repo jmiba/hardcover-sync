@@ -84,7 +84,7 @@ function host({ failCreate = false } = {}) {
   return { plugin, files, modals, failures, catalogs, rows, saved: () => saved, counts: () => ({ writes, saves, requests }) };
 }
 
-// @lat: [[development#Sync performance integration tests]]
+// @lat: [[lat.md/development#Development#Validation#Sync performance integration tests]]
 test('real sync path measures a read-only preview, initial apply and unchanged repeat separately', async () => {
   const h = host();
   await h.plugin.sync(true, false, true);
@@ -139,7 +139,7 @@ test('failed apply records completed writes, busy calls add no report, and histo
   assert.equal(h.plugin.performanceReports.every(run => run.outcome === 'success'), true);
 });
 
-// @lat: [[development#Catalog cache integration tests]]
+// @lat: [[lat.md/development#Development#Validation#Catalog cache integration tests]]
 test('cache persists across instances; preview and failed refresh preserve it; refresh applies catalog corrections', async () => {
   const h = host();
   await h.plugin.sync(false);

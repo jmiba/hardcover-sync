@@ -30,7 +30,7 @@ async function library(cache?: unknown, options: { refresh?: boolean; user?: num
   return { ...(await client.library(text => text, { catalogCache: cache, refreshCatalog: options.refresh })), queries, catalogIds };
 }
 
-// @lat: [[development#Catalog cache tests]]
+// @lat: [[lat.md/development#Development#Validation#Catalog cache tests]]
 void test('catalog cache expires after seven days, rejects bad stored entries and isolates accounts and snapshots', () => {
   const time = 1000000000;
   const cache = new CatalogCache(7, undefined, false, () => time);
