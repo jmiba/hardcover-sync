@@ -9,9 +9,10 @@ const code = buildSync({ entryPoints: ['src/main.ts'], bundle: true, platform: '
   external: ['obsidian'], write: false }).outputFiles[0].text;
 
 function host({ failCreate = false } = {}) {
-  const files = new Map(), folders = new Map(), modals = [];
+  const files = new Map(), folders = new Map(), modals = [], buttons = [], notices = [];
   let writes = 0, saves = 0, requests = 0, saved;
   const failures = { catalog: false, save: false };
+  const hooks = {};
   class TFile {
     extension = 'md';
     constructor(path) { this.path = path; }
@@ -22,6 +23,8 @@ function host({ failCreate = false } = {}) {
   add('Templates/Book.md', '## My notes\n');
   class Element {
     createEl() { return new Element(); }
+    createDiv() { return new Element(); }
+    setText() {}
     addEventListener() {}
     empty() {}
   }
@@ -29,6 +32,20 @@ function host({ failCreate = false } = {}) {
     contentEl = new Element();
     setTitle() {}
     open() { modals.push(this); this.onOpen(); }
+    close() { this.onClose(); }
+  }
+  class Control {
+    setButtonText(text) { this.label = text; return this; }
+    setValue() { return this; }
+    setCta() { return this; }
+    setDisabled() { return this; }
+    onChange() { return this; }
+    onClick(click) { this.click = click; return this; }
+  }
+  class Setting {
+    setName() { return this; }
+    addToggle(configure) { configure(new Control()); return this; }
+    addButton(configure) { const control = new Control(); buttons.push(control); configure(control); return this; }
   }
   const app = { secretStorage: { getSecret: () => 'private-token' }, vault: {
     getMarkdownFiles: () => [...files.values()].map(entry => entry.file),
@@ -41,13 +58,16 @@ function host({ failCreate = false } = {}) {
       assert.equal(files.has(path), false);
       writes++; add(path, text); return files.get(path).file;
     },
-    process: async (file, change) => { files.get(file.path).text = change(files.get(file.path).text); writes++; }
+    process: async (file, change) => {
+      hooks.beforeProcess?.();
+      files.get(file.path).text = change(files.get(file.path).text); writes++;
+    }
   } };
   const rows = [20, 21].map((id, i) => ({ id: i + 1, book_id: id, status_id: 3, rating: null, starred: false,
     first_started_reading_date: null, last_read_date: null, user_book_reads: [] }));
   const catalogs = rows.map(row => ({ id: row.book_id, title: 'Private book', slug: `private-${row.book_id}`, contributions: [] }));
   const module = { exports: {} };
-  vm.runInNewContext(code, { module, performance, structuredClone, URL, console,
+  vm.runInNewContext(code, { module, performance, structuredClone, URL, console, crypto, TextEncoder,
     window: { setTimeout: resolve => { resolve(); return 0; }, clearTimeout() {} },
     require: name => {
       if (name !== 'obsidian') return require(name);
@@ -58,7 +78,7 @@ function host({ failCreate = false } = {}) {
           if (failures.save) throw new Error('Save failed');
           saves++; saved = structuredClone(data);
         }
-      }, Modal, TFile, Notice: class {}, PluginSettingTab: class {}, FuzzySuggestModal: class {},
+      }, Modal, TFile, Setting, Notice: class { constructor(message) { notices.push(message); } }, PluginSettingTab: class {}, FuzzySuggestModal: class {},
       Platform: { isMobile: false },
       getFrontMatterInfo: text => {
         const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
@@ -69,6 +89,10 @@ function host({ failCreate = false } = {}) {
         requests++;
         const { query, variables } = JSON.parse(request.body);
         if (failures.catalog && query.startsWith('query Catalog')) throw new Error('Catalog request interrupted');
+        if (query.startsWith('query ReviewTarget')) return { status: 200, json: { data: { user_books: [{
+          id: 100, user_id: 7, book_id: 20, has_review: false, review_markdown: null, review_raw: null, review: null,
+          review_has_spoilers: false, privacy_setting_id: 1, book: { title: 'Private book', slug: 'private-20' }
+        }] } } };
         const data = query.startsWith('query Viewer') ? { me: [{ id: 7 }] }
           : query.startsWith('query Library') ? { user_books: variables.after ? [] : rows }
             : { books: catalogs.filter(book => variables.ids.includes(book.id)) };
@@ -81,8 +105,65 @@ function host({ failCreate = false } = {}) {
   plugin.state.settings.excludedFolders = ['Excluded'];
   plugin.state.settings.templatePath = 'Templates/Book.md';
   plugin.status = { setText() {} };
-  return { plugin, files, modals, failures, catalogs, rows, saved: () => saved, counts: () => ({ writes, saves, requests }) };
+  return { plugin, files, modals, buttons, notices, failures, hooks, catalogs, rows, saved: () => saved, counts: () => ({ writes, saves, requests }) };
 }
+
+// @lat: [[lat.md/development#Development#Validation#Review heading integration tests]]
+test('real sync uses a custom heading for built-in notes and preserves legacy headings in custom templates', async () => {
+  for (const customTemplate of [false, true]) {
+    const h = host();
+    h.plugin.config.reviewHeading = 'Meine Rezension';
+    h.plugin.config.reviewImport = true;
+    for (const row of h.rows) { row.has_review = true; row.review_markdown = 'Imported review'; }
+    if (customTemplate) h.files.get('Templates/Book.md').text = '## Review\n\n## My notes\nPrivate notes\n';
+    else h.plugin.config.templatePath = '';
+    await h.plugin.sync(false);
+    assert.equal(h.plugin.performanceReports.at(-1).outcome, 'success');
+    assert.equal(h.plugin.performanceReports.at(-1).counts.reviewsImported, 2);
+    const body = h.files.get('Books/Private book (20).md').text;
+    assert.ok(body.includes(`## ${customTemplate ? 'Review' : 'Meine Rezension'}\n\nImported review\n\n## My notes`));
+    if (customTemplate) assert.ok(!body.includes('## Meine Rezension'));
+    assert.equal(h.saved().settings.reviewHeading, 'Meine Rezension');
+    await h.plugin.sync(false);
+    assert.equal(h.plugin.performanceReports.at(-1).counts.reviewsImported, 0);
+    assert.equal(h.files.get('Books/Private book (20).md').text, body);
+  }
+});
+
+test('publishing preview is cancelled when the review heading setting changes, even for a compatible legacy section', async () => {
+  const h = host();
+  h.plugin.config.templatePath = '';
+  await h.plugin.sync(false);
+  h.plugin.config.reviewPublishing = true;
+  h.plugin.config.reviewHeading = 'Meine Rezension';
+  const path = 'Books/Private book (20).md', entry = h.files.get(path);
+  entry.text = entry.text.replace('## My review\n', '## My review\nOutgoing review\n');
+  await h.plugin.previewReview({ file: entry.file, getViewData: () => entry.text });
+  const publish = h.buttons.find(button => button.label === 'Publish review');
+  assert.ok(publish);
+  const requests = h.counts().requests;
+  h.plugin.config.reviewHeading = 'Andere Rezension';
+  await publish.click();
+  assert.equal(h.counts().requests, requests);
+  assert.ok(h.notices.some(message => /review settings.*changed/.test(message)));
+});
+
+test('changing the review heading before a review write preserves note text and import baselines', async () => {
+  const h = host();
+  h.plugin.config.templatePath = '';
+  h.plugin.config.reviewHeading = 'Meine Rezension';
+  h.plugin.config.reviewImport = true;
+  for (const row of h.rows) { row.has_review = true; row.review_markdown = 'Original review'; }
+  await h.plugin.sync(false);
+  const body = h.files.get('Books/Private book (20).md').text;
+  const baselines = JSON.stringify(h.plugin.state.reviewBaselines);
+  for (const row of h.rows) row.review_markdown = 'Changed remotely';
+  h.hooks.beforeProcess = () => { h.plugin.config.reviewHeading = 'Andere Rezension'; };
+  await h.plugin.sync(false);
+  assert.equal(h.plugin.performanceReports.at(-1).counts.reviewsImported, 0);
+  assert.equal(h.files.get('Books/Private book (20).md').text, body);
+  assert.equal(JSON.stringify(h.plugin.state.reviewBaselines), baselines);
+});
 
 // @lat: [[lat.md/development#Development#Validation#Sync performance integration tests]]
 test('real sync path measures a read-only preview, initial apply and unchanged repeat separately', async () => {

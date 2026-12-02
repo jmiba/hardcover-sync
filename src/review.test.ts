@@ -6,12 +6,61 @@ import { buildSync } from 'esbuild';
 import { HardcoverClient, ReviewCancelled, ReviewPublicationUncertain } from './api.ts';
 import type { Http, ReviewTarget } from './api.ts';
 import { confirmReview, planReviewImport, reviewDraft } from './review.ts';
+import { DEFAULT_REVIEW_HEADING, reviewHeadingText } from './review-heading.ts';
 
 // Node runs this test file in isolation and has no Obsidian window.
 Object.defineProperty(globalThis, 'window', { value: { setTimeout, clearTimeout } });
 
 const target: ReviewTarget = { entryId: 99, bookId: 42, title: 'Book', slug: 'book', markdown: 'old', legacyReview: null, spoilers: false, visibility: 1 };
 const draft = { bookId: 42, markdown: 'new' };
+
+// @lat: [[lat.md/development#Development#Validation#Review heading tests]]
+void test('configurable review headings preserve legacy sections and use the same boundaries for import and publishing', async () => {
+  const heading = 'Meine Rezension (Notizen + Bewertung)';
+  const remote = { markdown: 'Meine Rezension.\n\n### Details\nMehr Text.', hasReview: true };
+  const note = { path: 'Book.md', frontmatter: { hardcover_id: 42 } };
+  const empty = `# Buch\n\n## ${heading}\n\n## My notes\nPrivat\n`;
+  const first = await planReviewImport(empty, remote, undefined, heading);
+  assert.equal(first.kind, 'import');
+  assert.equal(first.body, empty.replace(`## ${heading}\n\n`, `## ${heading}\n\n${remote.markdown}\n\n`));
+  assert.equal(reviewDraft({ ...note, body: first.body }, 'hardcover_id', [], heading).markdown, remote.markdown);
+  assert.equal((await planReviewImport(first.body, remote, first.fingerprint, heading)).kind, 'matched');
+  assert.equal((await planReviewImport(first.body.replace('Mehr Text.', 'Lokal bearbeitet.'), remote, first.fingerprint, heading)).kind, 'skip');
+  const added = await planReviewImport('# Buch\n', remote, undefined, heading);
+  assert.equal(added.kind, 'import');
+  assert.match(added.body, /## Meine Rezension \(Notizen \+ Bewertung\)/);
+  for (const legacy of ['My review', 'Review', 'mY   ReVieW ###']) {
+    const body = `## ${legacy}\n\n## My notes\nPrivate\n`;
+    const imported = await planReviewImport(body, remote, undefined, heading);
+    assert.equal(imported.kind, 'import');
+    assert.ok(imported.body.startsWith(`## ${legacy}\n`));
+    assert.ok(!imported.body.includes(`## ${heading}`));
+    assert.equal(reviewDraft({ ...note, body: imported.body }, 'hardcover_id', [], heading).markdown, remote.markdown);
+  }
+  const spaced = '##  MEINE   REZENSION (NOTIZEN + BEWERTUNG) ###\r\n\r\nText\r\n\r\n## Notes\r\nPrivate';
+  assert.equal(reviewDraft({ ...note, body: spaced }, 'hardcover_id', [], heading).markdown, 'Text');
+  assert.equal(reviewDraft({ ...note, body: '## My review\nText' }, 'hardcover_id', [], 'my review').markdown, 'Text');
+  for (const duplicate of ['My review', 'Review', heading]) {
+    const ambiguous = `## ${heading}\nOne\n\n## Other\nNotes\n\n## ${duplicate}\nTwo\n`;
+    assert.throws(() => reviewDraft({ ...note, body: ambiguous }, 'hardcover_id', [], heading), /only one/);
+    const plan = await planReviewImport(ambiguous, remote, undefined, heading);
+    assert.equal(plan.kind, 'conflict');
+    assert.ok(plan.reason.includes(heading));
+  }
+  for (const body of [`### ${heading}\nNested`, `> ## ${heading}\n> Quoted`, `~~~md\n## ${heading}\nExample\n~~~`]) {
+    assert.throws(() => reviewDraft({ ...note, body }, 'hardcover_id', [], heading), /Add text/);
+  }
+  assert.equal((await planReviewImport(empty, { markdown: 'Opening\n\n## Review\nExtra section', hasReview: true }, undefined, heading)).kind, 'conflict');
+});
+
+void test('review heading validation defaults empty values and rejects section-level changes and built-in collisions', () => {
+  assert.equal(reviewHeadingText(), DEFAULT_REVIEW_HEADING);
+  assert.equal(reviewHeadingText('  '), DEFAULT_REVIEW_HEADING);
+  assert.equal(reviewHeadingText('  Meine\t Rezension  '), 'Meine Rezension');
+  for (const invalid of ['## My reviews', 'Review ###', 'One\nTwo', 'My notes', 'HARDCOVER  BOOK INFO', null]) {
+    assert.throws(() => reviewHeadingText(invalid), /review.*heading/i);
+  }
+});
 
 void test('the review preview opens on hosts that assign Modal.isOpen and closes after confirming publication', async () => {
   let submit: (() => Promise<void>) | undefined;

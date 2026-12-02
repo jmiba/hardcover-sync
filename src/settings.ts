@@ -4,6 +4,7 @@ import type HardcoverSync from './main.ts';
 import { isInFolder } from './core.ts';
 import { BOOK_FIELDS, legacyProperty } from './book-layout.ts';
 import type { BookField, Placement } from './book-layout.ts';
+import { DEFAULT_REVIEW_HEADING, reviewHeadingText } from './review-heading.ts';
 
 interface SettingsRow {
   name: string;
@@ -133,11 +134,27 @@ export class HardcoverSettings extends PluginSettingTab {
       general: [
         { name: 'Hardcover connection', aliases: ['Sign in', 'Connect', 'Disconnect', 'Hardcover token', 'Personal API token', 'Custom OAuth client ID'],
           render: setting => this.connection(setting) },
-        { name: 'Import reviews', desc: 'Copy your Hardcover reviews into My review sections during sync. Local edits are preserved.',
+        { name: 'Import reviews', desc: 'Copy your Hardcover reviews into review sections during sync. Local edits are preserved.',
           render: setting => { setting.addToggle(control => control.setValue(settings.reviewImport === true).onChange(value => {
             settings.reviewImport = value;
             this.save();
           })); } },
+        { name: 'Review section heading', desc: 'Heading text without ##, used for import, publishing, and new built-in notes. Blank uses My review. Existing My review and Review sections remain compatible.',
+          aliases: ['Review heading', 'My review'], render: setting => {
+            setting.addText(control => {
+              control.inputEl.setAttribute('aria-label', 'Review section heading');
+              control.setPlaceholder(DEFAULT_REVIEW_HEADING).setValue(settings.reviewHeading ?? DEFAULT_REVIEW_HEADING).onChange(value => {
+                try {
+                  settings.reviewHeading = reviewHeadingText(value);
+                  control.inputEl.setAttribute('aria-invalid', 'false');
+                  this.save();
+                } catch (error) {
+                  control.inputEl.setAttribute('aria-invalid', 'true');
+                  new Notice((error as Error).message);
+                }
+              });
+            });
+          } },
         { name: 'Publish reviews', desc: 'Enable manual review publishing. Reconnect browser sign-in to change permissions, or select a token with library and review write access.',
           aliases: ['Publish review to Hardcover', 'Write access'], render: setting => {
             setting.addToggle(control => control.setValue(settings.reviewPublishing === true).onChange(value => {

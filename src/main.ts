@@ -24,13 +24,14 @@ import { ReviewPreviewModal } from './review-modal.ts';
 import { formatPerformanceReports, SyncPerformance } from './performance.ts';
 import type { SyncPerformanceReport } from './performance.ts';
 import type { CatalogCacheData } from './catalog-cache.ts';
+import { DEFAULT_REVIEW_HEADING, reviewHeadingText } from './review-heading.ts';
 
 interface Settings {
   tokenSecret: string; folder: string; polling: boolean; intervalMinutes: number;
   authMethod: 'oauth' | 'token'; oauthClientId: string; oauthSecretId: string;
   fields: Fields;
   templatePath: string; templateEngine: TemplateEngine;
-  reviewPublishing: boolean; reviewImport: boolean;
+  reviewPublishing: boolean; reviewImport: boolean; reviewHeading: string;
   metadataLayout: LayoutSettings; excludedFolders: string[];
 }
 interface State {
@@ -43,6 +44,7 @@ interface State {
 const DEFAULTS: Settings = {
   tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30,
   authMethod: 'oauth', oauthClientId: '', oauthSecretId: '', reviewPublishing: false, reviewImport: false,
+  reviewHeading: DEFAULT_REVIEW_HEADING,
   fields: DEFAULT_FIELDS,
   templatePath: '', templateEngine: 'markdown', metadataLayout: DEFAULT_METADATA_LAYOUT, excludedFolders: []
 };
@@ -344,18 +346,19 @@ export default class HardcoverSync extends Plugin {
       if (isExcludedReviewNote(path, settings)) throw new Error('This note is excluded from Hardcover Sync.');
       validateFields(settings.fields);
       const urlKeys = reviewUrlKeys(settings);
-      const readDraft = () => reviewDraft(scanBookNote(path, view.getViewData()), settings.fields.id, urlKeys);
+      const readDraft = () => reviewDraft(scanBookNote(path, view.getViewData()), settings.fields.id, urlKeys, settings.reviewHeading);
       const draft = readDraft();
       const secret = settings.authMethod === 'token' ? this.secret(settings.tokenSecret) : undefined;
       const clientId = resolveOAuthClientId(settings.oauthClientId);
       const assertCurrent = (): void => {
         if (this.stopping || this.config.reviewPublishing !== true || this.config.authMethod !== settings.authMethod ||
+          this.config.reviewHeading !== settings.reviewHeading ||
           this.state.userId !== userId || view.file !== file || file.path !== path ||
           this.app.vault.getAbstractFileByPath(path) !== file ||
           (secret !== undefined && (this.config.tokenSecret !== settings.tokenSecret || this.secret(settings.tokenSecret) !== secret)) ||
           (secret === undefined && (this.config.oauthSecretId !== settings.oauthSecretId ||
             resolveOAuthClientId(this.config.oauthClientId) !== clientId || !this.hardcoverReviewAuthorized))) {
-          throw new ReviewCancelled('The book note or Hardcover connection changed. Open a new preview.');
+          throw new ReviewCancelled('The book note, review settings, or Hardcover connection changed. Open a new preview.');
         }
         let current;
         try { current = readDraft(); } catch { throw new ReviewCancelled('The review or book reference changed. Open a new preview.'); }
@@ -398,6 +401,7 @@ export default class HardcoverSync extends Plugin {
     try {
       // Capture configuration for one operation; settings changes affect the next run.
       const settings = structuredClone(this.config);
+      const reviewHeading = reviewHeadingText(settings.reviewHeading);
       validateFields(settings.fields); const folder = vaultPath(settings.folder);
       if (settings.excludedFolders.some(excluded => isInFolder(folder, excluded))) {
         throw new Error('Choose a book folder outside the excluded folders.');
@@ -447,7 +451,7 @@ export default class HardcoverSync extends Plugin {
             continue;
           }
           const baseline = this.state.reviewBaselines[`${namespace}:${action.book.id}`];
-          const plan = await planReviewImport(before.get(action.path)?.body ?? '', remote, baseline);
+          const plan = await planReviewImport(before.get(action.path)?.body ?? '', remote, baseline, reviewHeading);
           if (plan.kind === 'import') reviews.push(`Import review: ${action.path}`);
           if (plan.kind === 'conflict') reviews.push(`${action.path}: ${plan.reason}`);
         }
@@ -475,7 +479,7 @@ export default class HardcoverSync extends Plugin {
             if (createFromTemplate) {
               await createFromTemplate(action.path, action.book, output, action.remove);
             } else {
-              await this.app.vault.create(action.path, renderBookNote(defaultBookTemplate(action.book), output));
+              await this.app.vault.create(action.path, renderBookNote(defaultBookTemplate(action.book, reviewHeading), output));
             }
             // A newly created note cannot have been edited since the old review import.
             if (Object.hasOwn(this.state.reviewBaselines, reviewKey)) {
@@ -501,7 +505,8 @@ export default class HardcoverSync extends Plugin {
             stateChanged = true;
           }
           const remote = action.book.review;
-          if (!remote || (!remote.hasReview && !remote.markdown?.trim()) || this.config.reviewImport !== true) continue;
+          if (!remote || (!remote.hasReview && !remote.markdown?.trim()) || this.config.reviewImport !== true ||
+            this.config.reviewHeading !== settings.reviewHeading) continue;
           const file = this.app.vault.getFileByPath(action.path);
           if (!file) { reviewIssues.push(`${action.path}: The review note moved during sync.`); continue; }
           const source = await this.app.vault.read(file);
@@ -512,16 +517,16 @@ export default class HardcoverSync extends Plugin {
             continue;
           }
           const baseline = this.state.reviewBaselines[reviewKey];
-          const plan = await planReviewImport(note.body ?? '', remote, baseline);
+          const plan = await planReviewImport(note.body ?? '', remote, baseline, reviewHeading);
           if (plan.kind === 'skip') continue;
           if (plan.kind === 'conflict') { reviewIssues.push(`${action.path}: ${plan.reason}`); continue; }
           this.assertRunning();
-          if (this.config.reviewImport !== true) continue;
+          if (this.config.reviewImport !== true || this.config.reviewHeading !== settings.reviewHeading) continue;
           if (plan.kind === 'import') {
             let applied = false;
             await this.app.vault.process(file, current => {
               this.assertRunning();
-              if (this.config.reviewImport !== true || current !== source || file.path !== action.path) return current;
+              if (this.config.reviewImport !== true || this.config.reviewHeading !== settings.reviewHeading || current !== source || file.path !== action.path) return current;
               applied = true;
               return current.slice(0, current.length - bookNoteBody(current).length) + plan.body;
             });

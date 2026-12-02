@@ -44,7 +44,7 @@ When Templater's automatic creation trigger is enabled, the destination must be 
 
 ## Built-in book template
 
-[[src/book-layout.ts#defaultBookTemplate]] creates new notes with title, optional subtitle, authors, cover, a description section, and genres. The built-in layout places the empty My review section immediately before My notes.
+[[src/book-layout.ts#defaultBookTemplate]] creates new notes with title, optional subtitle, authors, cover, a description section, and genres. Its empty review section uses the configured heading and appears immediately before My notes.
 
 Title and subtitle headings are escaped creation-time values. Authors, cover, description, and genres use individual placeholders that refresh on sync. Existing note bodies are preserved; the built-in template is used only when no template file is selected.
 
@@ -126,11 +126,21 @@ The manual review command publishes one previewed section from a linked book not
 
 The preview tracks its own active state through open and close hooks. While a request is pending it shows progress. It closes after confirmed publication or when the review already matches. If the mutation response cannot confirm the write, the plugin checks the same entry once without resending the mutation.
 
+## Review section headings
+
+[[src/review-heading.ts#reviewHeadingText]] validates the shared heading setting used by import, publishing, and built-in note creation.
+
+[[src/review-heading.ts#DEFAULT_REVIEW_HEADING]] supplies the default when the setting is absent or blank. Input is heading text without the Markdown prefix, on one line. The level remains two; names that collide with the built-in personal-notes or book-info headings are rejected.
+
+[[src/review.ts#reviewSection]] recognizes the configured heading plus My review and Review, ignoring case and spacing differences. It parses top-level Markdown headings and excludes nested or fenced examples. Multiple matching sections are ambiguous, including custom and legacy headings in the same note. An existing recognized heading is preserved, and other custom headings are not automatically renamed.
+
+[[src/settings.ts#HardcoverSettings#rows]] exposes the setting in both settings APIs and saves only valid values. [[src/main.ts#HardcoverSync#previewReview]] cancels a publishing preview if the heading setting changes. Sync captures the heading for one operation and stops subsequent review imports if it changes before apply, leaving edit-protection baselines intact.
+
 ## Review import
 
-The separate import setting defaults to off. When enabled, regular sync reads the signed-in account’s review Markdown into the top-level My review section of matched book notes.
+The separate import setting defaults to off. When enabled, regular sync reads the signed-in account’s review Markdown into a recognized level-two review section of matched book notes.
 
-New sections use `## My review`. Import and publishing also recognize the legacy `## Review` heading and preserve it in existing notes. A note with both headings is treated as ambiguous.
+New sections use the configured review heading, defaulting to [[src/review-heading.ts#DEFAULT_REVIEW_HEADING]]. Import and publishing retain compatibility with My review and Review sections, preserving their headings. Multiple matching sections are treated as ambiguous.
 
 [[src/api.ts#HardcoverClient#library]] fetches review fields with the account’s library records. [[src/review.ts#planReviewImport]] adds or fills an empty section on first import and updates an existing section only if it matches the last synchronized fingerprint. Fingerprints are stored per account and book, and matching local and remote text establishes a baseline without rewriting the note.
 

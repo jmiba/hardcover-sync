@@ -61,12 +61,14 @@ To investigate a slow sync, run **Measure sync performance (preview only)** or *
 
 Enable **Import reviews** in **Settings → Hardcover Sync**, then run **Sync reading records now**. Sync copies reviews you wrote on Hardcover into **My review** in your book notes, including reviews stored in older Hardcover formats. Import uses your existing read access. **Preview reading note changes** shows which reviews can be imported and flags conflicts.
 
+Use **Review section heading** to choose another heading, such as `Meine Rezension`. Enter the text without `##`; blank uses `My review`. Use `## Meine Rezension` in a custom template, with an empty section for importing. Existing `## My review` and `## Review` sections remain supported and keep their headings. Multiple matching sections are reported as conflicts. Changing the setting does not rename existing headings.
+
 Later syncs update untouched imports and restore the Hardcover review when sync recreates a missing book note. If you edit or clear a review in an existing Obsidian note, sync preserves your change. If the Hardcover version also changes, sync reports the difference. Removing a review on Hardcover leaves your Obsidian copy in place.
 
 ### Publish a review
 
 1. Enable **Publish reviews** in **Settings → Hardcover Sync**. For browser sign-in, disconnect and reconnect to approve library and review write access. For a personal API token, select one with `write:library` and `write:reviews` in addition to the usual read scopes.
-2. Sync reading records once to link this vault to your Hardcover account. Open a linked book note and write or edit your review under `## My review`. The review ends at the next heading of the same or higher level. Existing `## Review` headings also work. Use one review heading per note.
+2. Sync reading records once to link this vault to your Hardcover account. Open a linked book note and write or edit your review under the configured level-two heading (`## My review` by default). The review ends at the next heading of the same or higher level. Existing `## My review` and `## Review` headings also work. Use one matching review heading per note.
 3. Choose **Publish review to Hardcover** in the open note’s **More options** or right-click menu. You can also run it from the command palette. Check the destination, the existing review, the outgoing text, and the spoiler flag. Select **Publish review** or **Replace review** when ready.
 
 If the existing review changes after preview, the command shows the latest version for another confirmation. Regular sync and polling only import reviews. Disconnect and reconnect with **Publish reviews** off to return to a read-only browser connection.

@@ -40,6 +40,22 @@ Choose **Placeholder only** for fields you want to place yourself without YAML. 
 
 Hardcover Sync fills the placeholders after the template runs and refreshes them on later syncs. You can paste the same placeholders into existing notes. Placeholder IDs follow the Hardcover field names shown in settings, even if you rename a YAML property. A field placed explicitly is skipped in the shared section, including when you choose **YAML and note body**. A missing value renders blank and fills in when Hardcover supplies it. To move or remove a populated field, move or remove its whole block, including both comments. Place your headings and personal writing outside the comments.
 
+### Review section
+
+Set **Review section heading** in Hardcover Sync settings to the heading text you want, without `##`. It defaults to `My review`. Review import, publishing, and new built-in notes use this setting. The heading level stays at `##` so a following `##` or `#` heading closes the review section.
+
+For example, set the value to `Meine Rezension` and include this in your Markdown or Templater template:
+
+```markdown
+## Meine Rezension
+
+## My notes
+```
+
+Leave the review section empty and enable **Import reviews** to fill it during sync. There is no review field placeholder or Templater command to insert. Keep personal notes under a separate heading. The headings `My notes` and `Hardcover book info` are reserved for the built-in layout and cannot be chosen as the review heading.
+
+Existing `## My review` and `## Review` sections remain recognized, case-insensitively, and keep their original headings. If more than one section matches the configured heading or these legacy headings, import and publishing report a conflict. Changing the setting never renames existing sections; update a previous custom heading manually when changing it. The review text and its edit-protection baseline are retained.
+
 ## Book note templates
 
 In Hardcover Sync settings, enter a vault-relative **Book template file**, such as `Templates/Book.md`, and choose a **Book template engine**.

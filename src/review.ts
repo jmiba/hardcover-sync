@@ -3,16 +3,18 @@ import { canonicalUrl, identity } from './core.ts';
 import type { Book, Note } from './core.ts';
 import { ReviewCancelled, ReviewPublicationUncertain, reviewResponseWithin, sameReviewText } from './api.ts';
 import type { HardcoverClient, ReviewTarget } from './api.ts';
+import { DEFAULT_REVIEW_HEADING, reviewHeadingKey, reviewHeadingNames, reviewHeadingText } from './review-heading.ts';
 
-const REVIEW_HEADING = '## My review';
-const DUPLICATE_REVIEW = 'Keep only one top-level review section (“## My review” or “## Review”).';
+function duplicateReview(heading: string): string {
+  return `Keep only one top-level review section (${reviewHeadingNames(heading).map(name => `“## ${name}”`).join(' or ')}).`;
+}
 
-export function reviewDraft(note: Note, idKey: string, urlKeys: string[]): {
+export function reviewDraft(note: Note, idKey: string, urlKeys: string[], heading = DEFAULT_REVIEW_HEADING): {
   bookId?: number; slug?: string; markdown: string;
 } {
   const link = reviewIdentity(note, idKey, urlKeys);
-  const markdown = reviewSection(note.body ?? '')?.markdown;
-  if (!markdown?.trim()) throw new Error(`Add text under “${REVIEW_HEADING}” before publishing.`);
+  const markdown = reviewSection(note.body ?? '', heading)?.markdown;
+  if (!markdown?.trim()) throw new Error(`Add text under “## ${reviewHeadingText(heading)}” before publishing.`);
   return { ...link, markdown };
 }
 
@@ -37,13 +39,15 @@ export function reviewIdentity(note: Note, idKey: string, urlKeys: string[]): { 
   return { bookId, slug };
 }
 
-function reviewSection(body: string): { start: number; end: number; markdown: string } | undefined {
+function reviewSection(body: string, configuredHeading: string): { start: number; end: number; markdown: string } | undefined {
+  const names = new Set(reviewHeadingNames(configuredHeading).map(reviewHeadingKey));
   let start: number | undefined;
   let end: number | undefined;
   for (let node = parser.parse(body).topNode.firstChild; node; node = node.nextSibling) {
     const heading = body.slice(node.from, node.to).replace(/\r$/, '');
-    if (node.name === 'ATXHeading2' && /^##[ \t]+(?:My[ \t]+)?review(?:[ \t]+#+)?[ \t]*$/i.test(heading)) {
-      if (start !== undefined) throw new Error(DUPLICATE_REVIEW);
+    const text = heading.replace(/^##[ \t]+/, '').replace(/[ \t]+#+[ \t]*$/, '');
+    if (node.name === 'ATXHeading2' && names.has(reviewHeadingKey(text))) {
+      if (start !== undefined) throw new Error(duplicateReview(configuredHeading));
       start = node.from + heading.length;
     } else if (start !== undefined && end === undefined && /^(?:ATX|Setext)Heading[12]$/.test(node.name)) {
       end = body.lastIndexOf('\n', node.from - 1) + 1;
@@ -67,14 +71,15 @@ type ReviewImport = { kind: 'skip' } | { kind: 'conflict'; reason: string }
   | { kind: 'matched'; fingerprint: string } | { kind: 'import'; fingerprint: string; body: string };
 
 // @lat: [[sync#Review import]]
-export async function planReviewImport(body: string, remote: NonNullable<Book['review']>, baseline?: string): Promise<ReviewImport> {
+export async function planReviewImport(body: string, remote: NonNullable<Book['review']>, baseline?: string, configuredHeading = DEFAULT_REVIEW_HEADING): Promise<ReviewImport> {
+  const heading = reviewHeadingText(configuredHeading);
   const markdown = trimReview(remote.markdown ?? '').replace(/\r\n/g, '\n');
   if (!markdown.trim()) return remote.hasReview
     ? { kind: 'conflict', reason: 'Hardcover reports a review but returned no readable text.' }
     : { kind: 'skip' };
   let section;
-  try { section = reviewSection(body); } catch {
-    return { kind: 'conflict', reason: DUPLICATE_REVIEW };
+  try { section = reviewSection(body, heading); } catch {
+    return { kind: 'conflict', reason: duplicateReview(heading) };
   }
   const local = section?.markdown ?? '';
   const fingerprint = await reviewFingerprint(markdown);
@@ -92,11 +97,11 @@ export async function planReviewImport(body: string, remote: NonNullable<Book['r
   const next = section
     ? body.slice(0, section.start) + eol.repeat(2) + replacement + eol.repeat(section.end === body.length ? 1 : 2) + body.slice(section.end)
     : body + (body && !body.endsWith(eol.repeat(2)) ? (body.endsWith(eol) ? eol : eol.repeat(2)) : '')
-      + `${REVIEW_HEADING}${eol}${eol}${replacement}${eol}`;
+      + `## ${heading}${eol}${eol}${replacement}${eol}`;
   try {
-    if (reviewSection(next)?.markdown === replacement) return { kind: 'import', fingerprint, body: next };
+    if (reviewSection(next, heading)?.markdown === replacement) return { kind: 'import', fingerprint, body: next };
   } catch { /* The imported text introduced an additional review heading. */ }
-  return { kind: 'conflict', reason: `The Hardcover review cannot fit inside a single “${REVIEW_HEADING}” section.` };
+  return { kind: 'conflict', reason: `The Hardcover review cannot fit inside a single “## ${heading}” section.` };
 }
 
 export async function confirmReview(

@@ -24,6 +24,24 @@ Synthetic fixtures are imported only by tests. The production plugin always read
 
 [[src/settings.test.mjs]] verifies that modern and legacy hosts expose the same controls, search definitions do not read the vault or create DOM, metadata changes preserve other mapping values, and polling changes retain validation and scheduling.
 
+### Review heading tests
+
+[[src/review.test.ts]] verifies custom review headings, legacy compatibility, and consistent section boundaries for import and publishing.
+
+The tests cover case and whitespace normalization, regex-like punctuation, duplicate custom and legacy sections, nested or fenced examples, safe insertion, repeat import, and local edits. Invalid heading prefixes, line breaks, and built-in section collisions are rejected; blank values use the default.
+
+### Review heading settings tests
+
+[[src/settings.test.mjs]] verifies the configurable heading control on both the legacy and searchable settings hosts.
+
+Valid text is normalized and saved, invalid input retains the prior setting, and clearing the control restores the default. Search definitions expose the setting without enumerating the vault or creating controls.
+
+### Review heading integration tests
+
+[[src/sync-performance.test.mjs]] verifies that actual plugin sync uses custom headings for built-in notes and preserves compatible headings in custom templates.
+
+Review imports populate the intended section and retain personal notes, repeat sync is stable, and the heading persists in saved settings. Changing the heading while a publishing preview is open cancels confirmation before further network requests, even when a legacy heading still matches. A heading change immediately before review import prevents the write and preserves its baseline.
+
 ### Body text escaping tests
 
 [[src/core.test.ts]] verifies that body fields preserve ordinary ampersands and safely represent literal markup without HTML encoding artifacts.

@@ -101,9 +101,29 @@ test('settings definitions are cheap to index and expose connection and per-fiel
   const definitions = h.tab.getSettingDefinitions();
   assert.equal(h.rows.length, 0);
   assert.ok(definitions.find(item => item.name === 'Hardcover connection').aliases.includes('Custom OAuth client ID'));
+  assert.ok(definitions.find(item => item.name === 'Review section heading').aliases.includes('Review heading'));
   const metadata = definitions.find(item => item.heading === 'Book metadata');
   assert.ok(metadata.items.find(item => item.name === 'Genres').aliases.includes('hardcover_genres'));
   assert.ok(metadata.items.find(item => item.name === 'Description').aliases.includes('Description YAML property name'));
+});
+
+// @lat: [[lat.md/development#Development#Validation#Review heading settings tests]]
+test('review heading settings persist valid text and retain the last valid heading after invalid input on both hosts', () => {
+  for (const modern of [false, true]) {
+    const h = host();
+    if (modern) h.modernRender(); else h.tab.display();
+    const control = h.rows.find(row => row.name === 'Review section heading').controls[0];
+    assert.equal(control.value, 'My review');
+    control.change('  Meine   Rezension ');
+    assert.equal(h.plugin.config.reviewHeading, 'Meine Rezension');
+    assert.equal(h.counts().saves, 1);
+    for (const invalid of ['## Falsch', 'My notes', 'Two\nLines']) control.change(invalid);
+    assert.equal(h.plugin.config.reviewHeading, 'Meine Rezension');
+    assert.equal(h.counts().saves, 1);
+    control.change('');
+    assert.equal(h.plugin.config.reviewHeading, 'My review');
+    assert.equal(h.counts().saves, 2);
+  }
 });
 
 test('legacy and modern settings render the same controls and use the correct refresh API', () => {

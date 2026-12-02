@@ -1,5 +1,6 @@
 import { DEFAULT_FIELDS, bookProperties, sameProperties } from './core.ts';
 import type { Action, Book, Fields, Frontmatter, Note } from './core.ts';
+import { DEFAULT_REVIEW_HEADING, reviewHeadingText } from './review-heading.ts';
 
 export const BOOK_FIELDS = {
   hardcover_title: 'Title',
@@ -102,7 +103,7 @@ function renderField(field: SlotField, value: unknown): string {
 }
 
 // @lat: [[sync#Built-in book template]]
-export function defaultBookTemplate(book: Book): string {
+export function defaultBookTemplate(book: Book, reviewHeading = DEFAULT_REVIEW_HEADING): string {
   const title = '# ' + renderField('hardcover_title', book.title);
   const subtitle = book.catalog.subtitle ? '\n\n## ' + renderField('hardcover_subtitle', book.catalog.subtitle) : '';
   return title + subtitle + '\n\n' + [
@@ -112,7 +113,7 @@ export function defaultBookTemplate(book: Book): string {
     bookFieldPlaceholder('hardcover_description'),
     '### Genres',
     bookFieldPlaceholder('hardcover_genres'),
-    '## My review',
+    '## ' + reviewHeadingText(reviewHeading),
     '## My notes'
   ].join('\n\n') + '\n\n';
 }
