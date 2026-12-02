@@ -10,7 +10,7 @@ export default defineConfig([
   {
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: ['eslint.config.mjs', 'src/settings.test.mjs'] }
+        projectService: { allowDefaultProject: ['eslint.config.mjs', 'src/settings.test.mjs', 'src/sync-performance.test.mjs'] }
       }
     }
   }

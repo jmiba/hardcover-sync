@@ -21,6 +21,9 @@ import { canPublishReviews, HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId, 
 import { HardcoverSettings } from './settings.ts';
 import { confirmReview, planReviewImport, reviewDraft, reviewIdentity } from './review.ts';
 import { ReviewPreviewModal } from './review-modal.ts';
+import { formatPerformanceReports, SyncPerformance } from './performance.ts';
+import type { SyncPerformanceReport } from './performance.ts';
+import type { CatalogCacheData } from './catalog-cache.ts';
 
 interface Settings {
   tokenSecret: string; folder: string; polling: boolean; intervalMinutes: number;
@@ -35,6 +38,7 @@ interface State {
   userId: number | null;
   managedKeys: Record<string, ManagedKeys>;
   reviewBaselines: Record<string, string>;
+  catalogCache?: CatalogCacheData;
 }
 const DEFAULTS: Settings = {
   tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30,
@@ -66,6 +70,25 @@ class ReportModal extends Modal {
     this.contentEl.createEl('h2', { text: this.title });
     const list = this.contentEl.createEl('ul', { cls: 'hardcover-sync-preview' });
     for (const text of this.lines) list.createEl('li', { text });
+  }
+  onClose(): void { this.contentEl.empty(); }
+}
+
+class PerformanceReportModal extends Modal {
+  constructor(app: App, private readonly reports: SyncPerformanceReport[]) { super(app); }
+  onOpen(): void {
+    this.setTitle('Sync performance');
+    this.contentEl.createEl('p', { text: 'Measurements stay in memory on this device until the plugin reloads (latest 10 runs). They contain counts and timings only.' });
+    this.contentEl.createEl('p', { text: 'Stage elapsed times include request time and pacing waits; do not add those columns together. OAuth work is included in elapsed time; only GraphQL attempts are counted. Preview does not apply changes.' });
+    const report = formatPerformanceReports(this.reports);
+    const field = this.contentEl.createEl('textarea', { cls: 'hardcover-sync-performance',
+      attr: { readonly: '', rows: '18', 'aria-label': 'Sync performance report' } });
+    field.value = report;
+    this.contentEl.createEl('button', { text: 'Copy report', attr: { type: 'button' } }).addEventListener('click', () => {
+      void navigator.clipboard.writeText(report).then(() => new Notice('Performance report copied.'), () => {
+        field.focus(); field.select(); new Notice('Copy the selected performance report.');
+      });
+    });
   }
   onClose(): void { this.contentEl.empty(); }
 }
@@ -135,6 +158,7 @@ export default class HardcoverSync extends Plugin {
   private timer: number | undefined;
   private status!: HTMLElement;
   private saving: Promise<void> = Promise.resolve();
+  private readonly performanceReports: SyncPerformanceReport[] = [];
   get config(): Settings { return this.state.settings; }
   getTemplateBook(config: TemplateFiles): TemplateBook {
     return this.templateBooks.get(config);
@@ -146,7 +170,7 @@ export default class HardcoverSync extends Plugin {
       const saved = Object.fromEntries(Object.entries(raw.settings ?? {}).filter(([key]) =>
         Object.hasOwn(DEFAULTS, key))) as Partial<Settings>;
       // Load only active settings and state; retired integrations are dropped on the next save.
-      this.state = { userId: raw.userId ?? null, managedKeys: raw.managedKeys ?? {}, reviewBaselines: raw.reviewBaselines ?? {}, settings: {
+      this.state = { userId: raw.userId ?? null, managedKeys: raw.managedKeys ?? {}, reviewBaselines: raw.reviewBaselines ?? {}, catalogCache: raw.catalogCache, settings: {
         ...DEFAULTS, ...saved, authMethod: saved?.authMethod ?? (saved?.tokenSecret ? 'token' : 'oauth'),
         fields: { ...DEFAULT_FIELDS, ...saved?.fields },
         metadataLayout: structuredClone(saved.metadataLayout ?? DEFAULT_METADATA_LAYOUT)
@@ -158,6 +182,11 @@ export default class HardcoverSync extends Plugin {
     this.registerObsidianProtocolHandler(OAUTH_ACTION, params => { void this.finishHardcoverSignIn(params); });
     this.addCommand({ id: 'sync', name: 'Sync reading records now', callback: () => { void this.sync(false); } });
     this.addCommand({ id: 'preview', name: 'Preview reading note changes', callback: () => { void this.sync(true); } });
+    this.addCommand({ id: 'refresh-catalog', name: 'Refresh catalog and sync', callback: () => { void this.sync(false, false, false, true); } });
+    this.addCommand({ id: 'measure-sync-performance', name: 'Measure sync performance (preview only)', callback: () => { void this.sync(true, false, true); } });
+    this.addCommand({ id: 'show-sync-performance', name: 'Show sync performance', callback: () => {
+      new PerformanceReportModal(this.app, this.performanceReports).open();
+    } });
     this.addCommand({ id: 'publish-review', name: PUBLISH_REVIEW_LABEL, checkCallback: checking => {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       if (!view?.file) return false;
@@ -195,13 +224,16 @@ export default class HardcoverSync extends Plugin {
     this.registerInterval(this.timer);
   }
   private assertRunning(): void { if (this.stopping) throw new Error('Plugin unloaded; sync stopped.'); }
-  private async notes(templatePath: string, excludedFolders: string[]): Promise<Note[]> {
+  private async notes(templatePath: string, excludedFolders: string[], performance: SyncPerformance): Promise<Note[]> {
     const result: Note[] = [];
     for (const file of this.app.vault.getMarkdownFiles()) {
       this.assertRunning();
-      if (file.path === templatePath || excludedFolders.some(folder => isInFolder(file.path, folder))) continue;
+      if (file.path === templatePath || excludedFolders.some(folder => isInFolder(file.path, folder))) {
+        performance.counts.notesSkipped++; continue;
+      }
       const text = await this.app.vault.read(file);
       result.push(scanBookNote(file.path, text));
+      performance.counts.notesScanned++;
     }
     return result;
   }
@@ -354,10 +386,15 @@ export default class HardcoverSync extends Plugin {
     } catch (error) { this.fail(error); }
     finally { this.busy = false; }
   }
-  async sync(preview: boolean, silent = false): Promise<void> {
+  async sync(preview: boolean, silent = false, showPerformance = false, refreshCatalog = false): Promise<void> {
     if (this.busy) { if (!silent) new Notice('A Hardcover Sync operation is already running.'); return; }
     if (silent && this.config.authMethod === 'oauth' && !this.hardcoverConnected) return;
     this.busy = true; this.status.setText('Hardcover: syncing…');
+    const performance = new SyncPerformance({ mode: preview ? 'preview' : silent ? 'poll' : 'manual',
+      version: this.manifest.version, platform: Platform.isMobile ? 'mobile' : 'desktop',
+      boundBeforeRun: this.state.userId !== null, reviewImport: this.config.reviewImport === true,
+      template: this.config.templatePath ? this.config.templateEngine : 'builtin', refreshCatalog });
+    let outcome: SyncPerformanceReport['outcome'] = 'failed';
     try {
       // Capture configuration for one operation; settings changes affect the next run.
       const settings = structuredClone(this.config);
@@ -368,13 +405,16 @@ export default class HardcoverSync extends Plugin {
       const layout = resolveLayout(settings.metadataLayout, settings.fields);
       const token = (rejected?: string): Promise<string> => this.oauth.accessToken(resolveOAuthClientId(settings.oauthClientId), rejected);
       const library = await new HardcoverClient(
-        http, settings.authMethod === 'oauth' ? token : this.secret(settings.tokenSecret)
-      ).library(settings.reviewImport === true ? html => htmlToMarkdown(sanitizeHTMLToDom(html)) : undefined);
+        http, settings.authMethod === 'oauth' ? token : this.secret(settings.tokenSecret), undefined, performance
+      ).library(settings.reviewImport === true ? html => htmlToMarkdown(sanitizeHTMLToDom(html)) : undefined,
+        { catalogCache: this.state.catalogCache, refreshCatalog });
       this.assertRunning();
       if (this.state.userId !== null && library.userId !== this.state.userId)
         throw new Error('This plugin is bound to another Hardcover account. Use a separate vault for a different account.');
       const templatePath = settings.templatePath ? vaultPath(settings.templatePath) : '';
-      const notes = await this.notes(templatePath, settings.excludedFolders);
+      performance.stage('scan');
+      const notes = await this.notes(templatePath, settings.excludedFolders, performance);
+      performance.stage('plan');
       const skipped = invalidYamlReports(notes);
       const before = new Map(notes.map(note => [note.path, note]));
       const namespace = String(library.userId);
@@ -382,6 +422,12 @@ export default class HardcoverSync extends Plugin {
       const urlKey = layout.find(entry => entry.field === 'hardcover_url' && writesYaml(entry.placement))?.name;
       const matched = planSync(library.books, notes, folder, settings.fields, urlKey);
       const actions = planBookLayout(matched, before, settings.fields, layout, managed);
+      for (const action of actions) {
+        if (action.kind === 'create') performance.counts.plannedCreates++;
+        else if (action.kind === 'update') performance.counts.plannedUpdates++;
+        else if (action.kind === 'unchanged') performance.counts.unchanged++;
+        else if (action.kind === 'conflict') performance.counts.conflicts++;
+      }
       const dashboardPath = `${folder}/Reading lists.md`;
       const existing = this.app.vault.getAbstractFileByPath(dashboardPath);
       if (existing && (!(existing instanceof TFile) || !(await this.app.vault.read(existing)).startsWith('<!-- hardcover-sync:reading-lists -->')))
@@ -405,7 +451,8 @@ export default class HardcoverSync extends Plugin {
           if (plan.kind === 'import') reviews.push(`Import review: ${action.path}`);
           if (plan.kind === 'conflict') reviews.push(`${action.path}: ${plan.reason}`);
         }
-        new ReportModal(this.app, 'Sync preview', [
+        outcome = 'success';
+        if (!showPerformance) new ReportModal(this.app, 'Sync preview', [
           ...actions.filter(a => a.kind !== 'unchanged').map(a => `${a.kind}: ${a.path} — ${a.reason ?? a.book.title}`),
           ...skipped, ...reviews,
           `Refresh reading lists: ${dashboardPath}`, 'Preview only: no notes were changed.'
@@ -413,6 +460,7 @@ export default class HardcoverSync extends Plugin {
       }
       let created = 0, updated = 0;
       let reviewsImported = 0;
+      performance.stage('apply');
       const reviewIssues: string[] = [];
       let stateChanged = false;
       try {
@@ -435,6 +483,7 @@ export default class HardcoverSync extends Plugin {
               stateChanged = true;
             }
             created++;
+            performance.counts.created++;
           } else if (action.kind === 'update') {
             const file = this.app.vault.getAbstractFileByPath(action.path);
             if (!(file instanceof TFile)) throw new Error('A book note moved during sync. Run sync again.');
@@ -444,6 +493,7 @@ export default class HardcoverSync extends Plugin {
               return renderBookNote(text, output, action.remove);
             });
             updated++;
+            performance.counts.updated++;
           }
           const keys = Object.keys(output.properties);
           if (JSON.stringify(managed[id]) !== JSON.stringify(keys)) {
@@ -477,6 +527,7 @@ export default class HardcoverSync extends Plugin {
             });
             if (!applied) { reviewIssues.push(`${action.path}: The note changed during review import.`); continue; }
             reviewsImported++;
+            performance.counts.reviewsImported++;
           }
           if (baseline !== plan.fingerprint) {
             this.state.reviewBaselines[reviewKey] = plan.fingerprint;
@@ -497,10 +548,18 @@ export default class HardcoverSync extends Plugin {
             if (!current.startsWith('<!-- hardcover-sync:reading-lists -->')) throw new Error('Reading lists ownership marker changed.');
             return dashboard;
           });
+          performance.counts.dashboardWrites++;
         }
-      } else await this.app.vault.create(dashboardPath, dashboard);
+      } else {
+        await this.app.vault.create(dashboardPath, dashboard);
+        performance.counts.dashboardWrites++;
+      }
       this.state.userId = library.userId;
-      await this.save();
+      const previousCache = this.state.catalogCache;
+      this.state.catalogCache = library.catalogCache;
+      try { await this.save(); }
+      catch (error) { this.state.catalogCache = previousCache; throw error; }
+      outcome = 'success';
       const conflicts = actions.filter(a => a.kind === 'conflict');
       if (conflicts.length || (!silent && (skipped.length || reviewIssues.length))) new ReportModal(this.app, 'Sync issues', [
         ...conflicts.map(a => `${a.path}: ${a.reason}`), ...skipped, ...reviewIssues
@@ -510,7 +569,12 @@ export default class HardcoverSync extends Plugin {
       this.status.setText(`Hardcover: ${created} new, ${updated} updated${conflicts.length ? `, ${conflicts.length} conflicts` : ''}${skippedCount}${reviewCount}`);
       if (!silent) new Notice(`Hardcover: ${created} created, ${updated} updated, ${conflicts.length} conflicts${skippedCount}${reviewCount}.`);
     } catch (error) { this.fail(error); }
-    finally { this.busy = false; }
+    finally {
+      this.busy = false;
+      this.performanceReports.push(performance.finish(outcome));
+      if (this.performanceReports.length > 10) this.performanceReports.shift();
+      if (showPerformance) new PerformanceReportModal(this.app, this.performanceReports).open();
+    }
   }
   private async ensureFolder(folder: string): Promise<void> {
     const parts = folder.split('/');

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
+import { parser as markdown } from '@lezer/markdown';
 import { hideSyncMarkers } from './preview-markers.ts';
 import { DEFAULT_FIELDS, bookProperties, canonicalUrl, isInFolder, planSync, vaultPath } from './core.ts';
 import { TEST_BOOKS } from './test-fixtures.ts';
@@ -8,6 +9,50 @@ import type { Frontmatter } from './core.ts';
 import { BOOK_FIELDS, BOOK_INFO_PLACEHOLDER, DEFAULT_METADATA_LAYOUT, bookOutput, defaultBookTemplate, planBookLayout, renderBookBody, resolveLayout } from './book-layout.ts';
 import type { BookField, LayoutSettings } from './book-layout.ts';
 import { TemplateBookContext } from './template-book.ts';
+
+// @lat: [[lat.md/development#Development#Validation#Body text escaping tests]]
+void test('body fields keep ordinary ampersands and repair old HTML encoding without changing properties or personal text', () => {
+  const book = { ...TEST_BOOKS[0], catalog: { ...TEST_BOOKS[0].catalog,
+    genres: ['Action & Adventure', 'R&D', '3 < 5 > 1'] } };
+  const layout = resolveLayout({ hardcover_genres: { placement: 'both' } }, DEFAULT_FIELDS);
+  const output = bookOutput(book, DEFAULT_FIELDS, layout);
+  assert.deepEqual(output.properties.hardcover_genres, book.catalog.genres);
+  assert.equal(output.fields.hardcover_genres, 'Action & Adventure, R&D, 3 \\< 5 \\> 1');
+  const personal = '\n\n## My notes\n\nKeep my &amp; examples & personal writing.\n';
+  const note = { path: 'Books/Example.md', frontmatter: { ...output.properties, personal: 'Unchanged & <text>' },
+    body: '# My heading\n\n<!-- hardcover-sync:field:start hardcover_genres -->\nAction &amp; Adventure\n<!-- hardcover-sync:field:end hardcover_genres -->' + personal };
+  const actions = planSync([book], [note], 'Books');
+  const [action] = planBookLayout(actions, new Map([[note.path, note]]), DEFAULT_FIELDS, layout, {});
+  assert.equal(action.kind, 'update');
+  assert.deepEqual(action.remove, []);
+  const body = renderBookBody(note.body, output);
+  assert.ok(body.includes('\nAction & Adventure, R&D, 3 \\< 5 \\> 1\n'));
+  assert.ok(body.startsWith('# My heading\n'));
+  assert.ok(body.endsWith(personal));
+  const updated = { ...note, body };
+  const [repeat] = planBookLayout(planSync([book], [updated], 'Books'), new Map([[note.path, updated]]), DEFAULT_FIELDS, layout, {});
+  assert.equal(repeat.kind, 'unchanged');
+  assert.equal(renderBookBody(body, output), body);
+});
+
+void test('body escaping preserves literal entities and markup as text, including new title and subtitle headings', () => {
+  const description = 'Research & Development <em>literal</em> <https://example.test>\n> quote\n# heading\n' +
+    '<!-- hardcover-sync:field:end hardcover_description -->\n&amp; &copy; &#38; &#x26; &unknown; *literal*';
+  const book = { ...TEST_BOOKS[0], title: 'R&D <draft>', authors: ['A & B'],
+    catalog: { ...TEST_BOOKS[0].catalog, subtitle: 'Art & Science', description } };
+  const output = bookOutput(book, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS));
+  const rendered = output.fields.hardcover_description;
+  const escapes = new Set<number>();
+  markdown.parse(rendered).iterate({ enter(node) {
+    assert.ok(!['Entity', 'HTMLTag', 'HTMLBlock', 'Emphasis', 'Link', 'Blockquote', 'ATXHeading1'].includes(node.name), node.name);
+    if (node.name === 'Escape') escapes.add(node.from);
+  } });
+  // Recover visible text from the actual Markdown parse, rather than decoding entities.
+  assert.equal(rendered.split('').filter((_character, index) => !escapes.has(index)).join(''), description);
+  const template = defaultBookTemplate(book);
+  assert.ok(template.startsWith('# R&D \\<draft\\>\n\n## Art & Science\n'));
+  assert.equal(output.fields.hardcover_authors, 'A & B');
+});
 
 void test('Live Preview hides only standalone Hardcover markers and Source mode shows them again', () => {
   const toggle = StateEffect.define<boolean>();

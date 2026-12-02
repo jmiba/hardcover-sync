@@ -41,13 +41,15 @@ Use Obsidian SecretStorage for the token pair and keep only non-secret settings 
 
 The [Hardcover Community plugin](https://community.obsidian.md/plugins/hardcover) documents incremental fetching, a limited test sync, separate book and edition fields, and author or series grouping. These are useful design references. Hardcover Sync should keep matching notes by book ID or URL, preserve where users put their notes, and manage only designated properties and body sections.
 
-### 1. Measure repeat sync, then prototype incremental fetching
+### 1. Optimize repeat sync from measured costs
 
-Hardcover Sync downloads the whole library and its catalog metadata before planning changes. First measure request counts and time spent fetching reading records, fetching catalog data, and scanning local notes on first and repeat syncs in a large library. This will show whether incremental fetching or reducing catalog requests would save more time.
+Performance instrumentation and persistent catalog caching with an explicit refresh are implemented. The [355-book live comparison](performance-catalog-cache-2026-12-01.md) reduced the median unchanged sync from 10.267 to 5.862 seconds (42.9%), with six GraphQL attempts instead of ten. Both forced-refresh controls retained ten attempts and roughly the original runtime. Fresh-vault creation and larger local-vault scanning still need separate measurements.
+
+Hardcover Sync still downloads the whole library before planning changes and fetches missing, invalid, or expired catalog entries. Refresh catalog and sync bypasses the catalog cache. Continue recording request counts and stage times when testing larger libraries, fresh vaults, and optimization prototypes.
 
 The other plugin filters library records by `user_books.updated_at` and documents keeping the prior checkpoint when a run fails. Treat that filter as a candidate optimization. Verify on a test account whether it catches progress-only edits to reading sessions, rating and status changes, rereads, cleared values, and edition changes. Catalog corrections and removed library entries need separate coverage. [Query builder](https://github.com/aliceinwaterdeep/obsidian-hardcover/blob/main/src/api/QueryBuilder.ts) · [Sync process](https://github.com/aliceinwaterdeep/obsidian-hardcover#sync-process)
 
-Before shipping, compare incremental results with a full sync on the same inputs. An incremental batch needs a complete account-specific baseline to build `Reading lists.md` and reason about missing records. Keep a full reconciliation path for first runs, stale or invalid state, remote changes the filter cannot see, and local edits or configuration changes that affect matching or rendering. Advance the checkpoint only after a successful apply. Preview must leave it alone. Test tied timestamps, interrupted runs, removed entries, catalog-only updates, and retries. If completeness cannot be demonstrated, keep full library reads and consider independent catalog caching with an explicit refresh.
+Before shipping incremental fetching, compare its results with a full sync on the same inputs. An incremental batch needs a complete account-specific baseline to build `Reading lists.md` and reason about missing records. Keep a full reconciliation path for first runs, stale or invalid state, remote changes the filter cannot see, and local edits or configuration changes that affect matching or rendering. Advance the checkpoint only after a successful apply. Preview must leave it alone. Test tied timestamps, interrupted runs, removed entries, catalog-only updates, and retries. If completeness cannot be demonstrated, retain the current full library reads and catalog cache.
 
 ### 2. Make first-run preview easier to review
 

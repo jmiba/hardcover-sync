@@ -32,6 +32,8 @@ Each placeholder refers to a stable Hardcover field, independent of YAML naming.
 
 Field blocks use a single blank line between neighboring content blocks and avoid padding inside the markers. Live Preview keeps the editor's line breaks available for heading styling.
 
+[[src/book-layout.ts#escapeMarkdown]] keeps ordinary ampersands as plain text and uses Markdown backslashes for markup characters instead of generating HTML entities. Literal entity-like input is escaped to preserve its text. Managed fields rendered by older versions are repaired by the next sync; personal text and YAML values are unaffected. The same escaping applies to new built-in title and subtitle headings.
+
 ## Book templates
 
 [[src/book-template.ts#prepareBookTemplate]] selects plain Markdown or Templater when the sync plan calls for new book notes.
@@ -54,13 +56,33 @@ The record is available independently of YAML placement. The context is scoped t
 
 ## Hardcover API
 
-[[src/api.ts#HardcoverClient]] fetches the signed-in user's complete library before planning note changes, using keyset pagination and separately fetched book metadata.
+[[src/api.ts#HardcoverClient]] fetches the signed-in user's complete library before planning note changes, using keyset pagination and cached or separately fetched book metadata.
 
 The catalog query supplies subtitle, description, page count, publication date and year, the HTTPS cover URL and the names in Hardcover's Genre category. The metadata layout applies these independently of personal tags.
 
 The library query supplies `date_added` independently of current reading status. It represents when the book entered the library, including saves made as Want to Read.
 
 Queries are scoped to the authenticated user, paced to avoid request bursts, and rejected on HTTP or GraphQL errors, invalid values, or incomplete catalogue data. Authentication uses either OAuth or a personal API token from Obsidian SecretStorage.
+
+## Performance measurement
+
+[[src/performance.ts#SyncPerformance]] measures each sync or preview using a monotonic clock, with separate account, library, catalog, local scan, planning, and apply stages.
+
+[[src/api.ts#HardcoverClient#library]] switches fetch stages for each batch, including the final empty library page. GraphQL attempts, one-time authorization retries, actual request durations, and actual pacing waits are counted separately. Request and pacing times are included within stage elapsed time, not added to it. OAuth token acquisition and refresh contribute to elapsed time; OAuth endpoint requests are not included in GraphQL counts. Catalog time includes cache lookups and normalization of each batch. Reports distinguish hits, misses and forced refresh runs.
+
+[[src/main.ts#HardcoverSync#sync]] records scanned and skipped Markdown files, fetched books, planned changes, and completed note, review, and reading-list writes. Planning includes template validation and preview review checks. Apply includes review imports and state saves. Failure records retain their current stage and partial counts, without error text or note content. Preview measures fetching, scanning, and planning without applying changes or binding the vault.
+
+The plugin retains the latest ten reports in memory until reload. [[src/main.ts#PerformanceReportModal]] exposes them through the Show sync performance command, with copying only on request. Measure sync performance runs a preview and opens the report. Reports contain no tokens, account or book IDs, titles, paths, note content, or remote responses, and are not sent anywhere automatically.
+
+## Catalog caching
+
+[[src/catalog-cache.ts#CatalogCache]] reuses validated catalog metadata for the authenticated account while every sync still fetches the complete current library and personal reading records.
+
+The cache holds only book ID, title, slug, authors, and catalog fields. Status, ratings, starred flags, dates, progress, and opted-in reviews always come from live library pages. Entries expire after [[src/catalog-cache.ts#CATALOG_CACHE_MAX_AGE_MS|the cache lifetime]]. Unsupported schemas, another account, invalid entries, and future timestamps cause misses; missing entries are fetched in the current page's catalog batch. A failed catalog request is not replaced with stale data.
+
+[[src/api.ts#HardcoverClient#library]] builds a separate candidate cache containing only books present in the complete library. [[src/main.ts#HardcoverSync#sync]] saves it in plugin data only after applying a successful sync, reverting the in-memory cache if that save fails. Previews and failed runs retain the previous cache. Cached values are validated and copied before use; personal fields and unknown stored properties are discarded.
+
+The Refresh catalog and sync command bypasses all cached entries and applies fresh metadata through the normal note-preserving sync path. Normal syncs and previews may show catalog corrections only after expiry or explicit refresh. The cache survives reloads in the vault's plugin data and follows any backup or sync of that file.
 
 ## Hardcover OAuth
 

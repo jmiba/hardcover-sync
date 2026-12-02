@@ -83,8 +83,9 @@ export interface BookOutput {
 }
 
 function escapeMarkdown(value: string): string {
-  return value.replace(/[\\\u0060*_{}[\]()#+.!|~\-=]/g, '\\$&')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return value.replace(/[\\\u0060*_{}[\]()#+.!|~\-=<>]/g, '\\$&')
+    // Keep ordinary ampersands readable; literal entity-like text must not be decoded.
+    .replace(/&(?=[A-Za-z][A-Za-z0-9]*;)/g, '\\&');
 }
 
 function renderField(field: SlotField, value: unknown): string {

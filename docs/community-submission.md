@@ -1,6 +1,6 @@
 # Community submission assessment
 
-Version 0.2.1 fixes the API compatibility finding from the 0.2.0 directory review while retaining searchable settings and GitHub build attestations.
+Version 0.4.0 adds catalog caching, local performance reports, and corrected body text escaping while retaining searchable settings and GitHub build attestations.
 
 ## Submission details
 
@@ -11,11 +11,11 @@ Version 0.2.1 fixes the API compatibility finding from the 0.2.0 directory revie
 | Plugin ID | `hardcover-sync` |
 | Name | Hardcover Sync |
 | Description | Sync reading lists, ratings, and progress from Hardcover. |
-| Version | `0.2.1` |
+| Version | `0.4.0` |
 | Minimum Obsidian version | `1.11.5` |
 | Platforms | Desktop and mobile |
 | License | MIT |
-| Release | [0.2.1](https://github.com/jmiba/hardcover-sync/releases/tag/0.2.1) |
+| Release | [0.4.0](https://github.com/jmiba/hardcover-sync/releases/tag/0.4.0) |
 | Icon available in repository | `assets/hardcover-sync-icon.png` |
 | Support | [GitHub issues](https://github.com/jmiba/hardcover-sync/issues) |
 
@@ -25,17 +25,17 @@ The directory reads the ID, name, description, version, and platform flag from t
 
 Bring your Hardcover library into Obsidian. Create and update book notes with reading status, ratings, dates, progress, covers, descriptions, and genres. Keep your personal writing alongside the imported information, use the built-in layout, or choose your own Markdown or Templater template.
 
-Hardcover is the source: updates flow into Obsidian, and edits in Obsidian are not sent back. A Hardcover account and Obsidian 1.11.5 or later are required. Browser sign-in uses read-only access; a personal API token is also supported.
+Hardcover supplies reading records. Optionally import your reviews or publish a previewed review from a linked book note. A Hardcover account and Obsidian 1.11.5 or later are required. Browser sign-in uses read-only access by default; enabling review publishing requires the additional write scopes. A personal API token is also supported.
 
 ## Prepared
 
-- Public source repository, MIT license, and user-oriented README covering installation, connection, sync, customization, troubleshooting, and privacy. Community installation is conditional; BRAT remains documented for beta releases.
+- Public source repository, MIT license, and user-oriented README covering Community and manual installation, connection, sync, customization, troubleshooting, and privacy.
 - Manifest ID `hardcover-sync`, name `Hardcover Sync`, description, author, minimum app version, and mobile flag.
 - Matching package, lockfile, manifest, and release tag versions; release assets `main.js`, `manifest.json`, and `styles.css`.
-- Read-only Hardcover OAuth scopes with PKCE; credentials in Obsidian SecretStorage. A personal token remains available as an alternative.
-- README disclosure of the Hardcover account requirement, Hardcover network requests, external cover images, vault storage, local note scanning, and optional sign-in link copying. No client telemetry or automatic plugin updating.
+- Read-only Hardcover OAuth scopes with PKCE by default, with opt-in review publishing requesting write scopes; credentials in Obsidian SecretStorage. A personal token remains available as an alternative.
+- README disclosure of the Hardcover account requirement, network requests, review publishing, external covers, vault and catalog-cache storage, local note scanning, and optional sign-in link and performance-report copying. No client telemetry or automatic plugin updating.
 - Runtime uses Obsidian and browser APIs rather than Node/Electron. The SecretStorage APIs used are available before the declared minimum Obsidian version.
-- Local validation runs ESLint, 31 unit tests, TypeScript compilation, production build, release packaging checks, and Lat graph validation.
+- Local validation runs ESLint, 55 automated tests, TypeScript compilation, production build, release packaging checks, and Lat graph validation.
 - Settings support Obsidian's search API on 1.13 and later, with a shared fallback for older supported versions. Lint reports no warnings.
 - A tag-based GitHub Actions workflow builds and attests all three release assets, verifies uploaded checksums, and publishes the release.
 
@@ -45,11 +45,13 @@ The user confirmed that mobile sync and the built-in layout work. The mobile pla
 
 Version 0.2.0 loaded successfully in the isolated vault on Obsidian 1.15.1. The settings panel retained its existing connection and mappings, and searching for `hardcover_genres` found and focused the Genres controls.
 
+The development build for 0.4.0 completed full-refresh and warm-cache syncs of 355 books on desktop Obsidian 1.15.1. Warm repeats used six requests instead of ten, and all 355 cache entries were reused after reload. The body-text fix was verified against the reported note without changing its source file. Detailed timings are in [the cache benchmark](performance-catalog-cache-2026-12-01.md).
+
 ## Directory scanner findings
 
 The 0.1.9 review passed dependency checks, vault read/write checks, and reproducible build verification; the scanner reproduced `main.js` byte for byte. Its settings-search warning and deprecated display-call recommendations are addressed by 0.2.0. The release workflow supplies the missing build attestations; verify the new release and review results before publication.
 
-The Community directory verified both the `main.js` and `styles.css` attestations for 0.2.0. Its source check flagged the settings refresh call because it requires Obsidian 1.13. Version 0.2.1 uses Obsidian's API version guard and keeps the legacy refresh path for older versions. The listing remains a draft.
+The Community directory verified both the `main.js` and `styles.css` attestations for 0.2.0. Its source check flagged the settings refresh call because it requires Obsidian 1.13. Version 0.2.1 added Obsidian's API version guard and the legacy refresh path for older versions. The listing was a draft at that review; this document does not establish its current directory status.
 
 The vault-enumeration and clipboard recommendations describe necessary, disclosed capabilities. Sync enumerates local Markdown files to locate existing book notes by Hardcover ID or URL across the vault, skipping exclusions before reading note contents. It does not send those contents to Hardcover. The mobile sign-in modal writes its authorization link to the clipboard only when the user presses **Copy sign-in link**; it never reads the clipboard. Removing either capability would remove existing functionality.
 
@@ -59,7 +61,7 @@ The vault-enumeration and clipboard recommendations describe necessary, disclose
 - Run a live Hardcover preview, initial sync, and repeat sync; verify personal content and existing highlights survive. Synthetic tests cover preservation and repeat planning, but do not replace the live pass.
 - Exercise a live access-token refresh, disconnect/revocation, and reconnect. These paths have automated tests; end-to-end verification remains outstanding.
 - Record Android-specific and multi-vault callback checks separately; the general mobile sync path has been confirmed by the user.
-- Review the directory's scanner results for 0.2.1. Capability recommendations may remain because note matching and link copying are intentional.
+- Review the directory's scanner results for 0.4.0. Capability recommendations may remain because note matching and user-requested copying are intentional.
 
 ## Submission route
 
@@ -74,7 +76,7 @@ The default-branch manifest and matching GitHub release must be available before
 
 The offline demo was removed in 0.1.9. README-only edits can be committed without incrementing the plugin version; changes to installed plugin files require another rebuilt release.
 
-The directory entry exists as a draft with a completed 0.1.9 review. Publishing a GitHub release does not select **Publish** for that listing. Check the new scanner results in the owner's account before publishing. No live-account test results are inferred from the unit tests.
+The recorded initial directory review was for 0.1.9. Publishing a GitHub release does not establish directory publication or the latest scanner outcome. Check those separately in the owner's account. No live-account test results are inferred from the unit tests.
 
 ## Official references
 

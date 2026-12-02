@@ -1,4 +1,7 @@
 import type { Book, BookCatalog } from './core.ts';
+import type { SyncPerformance } from './performance.ts';
+import { CatalogCache } from './catalog-cache.ts';
+import type { CatalogBook, CatalogCacheData } from './catalog-cache.ts';
 
 export interface HttpResponse { status: number; json: unknown; headers?: Record<string, string> }
 export type Http = (request: { url: string; method: string; headers: Record<string, string>; body?: string }) => Promise<HttpResponse>;
@@ -131,8 +134,9 @@ export class HardcoverClient {
   private readonly http: Http;
   private readonly token: string | ((rejected?: string) => Promise<string>);
   private readonly pause: (ms: number) => Promise<void>;
-  constructor(http: Http, token: string | ((rejected?: string) => Promise<string>), pause: (ms: number) => Promise<void> = ms => new Promise(resolve => window.setTimeout(resolve, ms))) {
-    this.http = http; this.token = token; this.pause = pause;
+  private readonly performance?: SyncPerformance;
+  constructor(http: Http, token: string | ((rejected?: string) => Promise<string>), pause: (ms: number) => Promise<void> = ms => new Promise(resolve => window.setTimeout(resolve, ms)), performance?: SyncPerformance) {
+    this.http = http; this.token = token; this.pause = pause; this.performance = performance;
   }
   private async query(query: string, variables: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     const source = this.token;
@@ -140,6 +144,7 @@ export class HardcoverClient {
     const bodyJson = JSON.stringify({ query, variables });
     let response = await this.request(token, bodyJson);
     if (response.status === 401 && typeof source !== 'string') {
+      this.performance?.retry();
       response = await this.request(await source(token), bodyJson);
     }
     checkStatus(response, 'Hardcover');
@@ -149,15 +154,20 @@ export class HardcoverClient {
     return record(body.data);
   }
   private async request(token: string, body: string, beforeSend?: () => void): Promise<HttpResponse> {
-    const delay = 1100 - (Date.now() - this.lastRequest); if (delay > 0) await this.pause(delay);
+    const delay = 1100 - (Date.now() - this.lastRequest);
+    if (delay > 0) {
+      if (this.performance) await this.performance.pace(() => this.pause(delay));
+      else await this.pause(delay);
+    }
     this.lastRequest = Date.now();
     const bearer = token.trim().replace(/^Bearer\s+/i, '');
     if (!bearer || /[\r\n]/.test(bearer)) throw new Error('Select a valid Hardcover API secret in settings.');
     beforeSend?.();
-    const response = this.http({
+    const send = () => this.http({
       url: 'https://api.hardcover.app/v1/graphql', method: 'POST',
       headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' }, body
     });
+    const response = this.performance ? this.performance.request(send) : send();
     return beforeSend ? reviewResponseWithin(response) : response;
   }
   async viewer(): Promise<number> {
@@ -220,10 +230,13 @@ export class HardcoverClient {
       entry.review_has_spoilers !== spoilers) throw uncertain;
   }
 
-  async library(convertReviewHtml?: (html: string) => string): Promise<{ userId: number; books: Book[] }> {
+  async library(convertReviewHtml?: (html: string) => string, options: { catalogCache?: unknown; refreshCatalog?: boolean } = {}): Promise<{ userId: number; books: Book[]; catalogCache: CatalogCacheData }> {
+    this.performance?.stage('account');
     const userId = await this.viewer(), books: Book[] = [], seen = new Set<number>();
+    const cache = new CatalogCache(userId, options.catalogCache, options.refreshCatalog);
     let after = 0;
     for (let page = 0; page < 1000; page++) {
+      this.performance?.stage('library');
       const data = await this.query(`query Library($user: Int!, $after: Int!) {
         user_books(where: {user_id: {_eq: $user}, id: {_gt: $after}}, order_by: {id: asc}, limit: 100) {
           id book_id status_id rating starred date_added first_started_reading_date last_read_date
@@ -231,16 +244,37 @@ export class HardcoverClient {
           user_book_reads(order_by: {id: desc}, limit: 1) { progress_pages }
         }
       }`, { user: userId, after });
-      const rows = array(data.user_books).map(record); if (!rows.length) return { userId, books };
+      const rows = array(data.user_books).map(record); if (!rows.length) return { userId, books, catalogCache: cache.snapshot() };
       const ids = rows.map(row => integer(row.book_id));
-      const catalogData = await this.query(`query Catalog($ids: [Int!]!) {
+      this.performance?.stage('catalog');
+      const catalog = new Map<number, CatalogBook>();
+      const missing: number[] = [];
+      for (const id of ids) {
+        const book = cache.get(id);
+        if (book) {
+          catalog.set(id, book);
+          if (this.performance) this.performance.counts.catalogHits++;
+        } else {
+          missing.push(id);
+          if (this.performance) this.performance.counts.catalogMisses++;
+        }
+      }
+      if (missing.length) {
+        const catalogData = await this.query(`query Catalog($ids: [Int!]!) {
         books(where: {id: {_in: $ids}}, limit: 100) {
           id title slug subtitle description pages release_date release_year
           cached_image cached_tags
           contributions { author { name } }
         }
-      }`, { ids });
-      const catalog = new Map(array(catalogData.books).map(value => { const b = record(value); return [integer(b.id), b] as const; }));
+        }`, { ids: missing });
+        for (const value of array(catalogData.books)) {
+          const b = record(value), id = integer(b.id);
+          if (!missing.includes(id) || catalog.has(id)) throw new Error('Hardcover returned inconsistent catalog data. No notes were changed.');
+          const book: CatalogBook = { id, title: string(b.title), slug: string(b.slug), catalog: bookCatalog(b),
+            authors: [...new Set(array(b.contributions).map(c => string(record(record(c).author).name)))] };
+          catalog.set(id, book); cache.put(book);
+        }
+      }
       for (const row of rows) {
         const rowId = integer(row.id), id = integer(row.book_id), book = catalog.get(id);
         if (rowId <= after || seen.has(id) || !book) throw new Error('Hardcover returned inconsistent pagination or missing book metadata. No notes were changed.');
@@ -251,15 +285,14 @@ export class HardcoverClient {
           throw new Error('Hardcover returned incomplete review data. No notes were changed.');
         }
         const reads = array(row.user_book_reads);
-        books.push({ id, title: string(book.title), slug: string(book.slug),
-          catalog: bookCatalog(book),
-          authors: [...new Set(array(book.contributions).map(c => string(record(record(c).author).name)))],
+        books.push({ ...book,
           status: integer(row.status_id), rating: numberOrNull(row.rating, 5), starred: row.starred,
           dateAdded: date(row.date_added ?? null),
           started: date(row.first_started_reading_date), finished: date(row.last_read_date),
           progressPages: reads.length ? numberOrNull(record(reads[0]).progress_pages, Number.MAX_SAFE_INTEGER) : null,
           ...(convertReviewHtml && { review: { markdown: importedReviewMarkdown(row, convertReviewHtml), hasReview: row.has_review === true } })
         });
+        if (this.performance) this.performance.counts.books++;
       }
       // Continue even for short pages: servers may cap results below the requested limit.
     }

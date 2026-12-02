@@ -49,7 +49,11 @@ Keep a backup before your first import into a vault with existing book notes.
 
 Update your books on Hardcover, then click the refresh icon in Obsidian’s ribbon or run **Sync reading records now** from the command palette.
 
+Book details such as titles, authors, covers, and descriptions are cached for seven days to speed up repeat syncs. Run **Hardcover Sync: Refresh catalog and sync** to retrieve the latest details immediately and update your notes. Reading status, ratings, dates, progress, and imported reviews are fetched fresh on every sync.
+
 For automatic updates, enable **Poll while Obsidian is open**. The default interval is 30 minutes and the minimum is 5 minutes. Sync stops when Obsidian or the plugin is closed.
+
+To investigate a slow sync, run **Measure sync performance (preview only)** or **Show sync performance** from the command palette. The report shows counts and time spent fetching and processing your library. The latest ten reports stay on this device until the plugin reloads. See the [measurement guide](docs/development.md#measuring-sync-performance) for comparing runs.
 
 ## Your book notes
 
@@ -112,9 +116,13 @@ The plugin requests read access to retrieve your library and book details. If yo
 
 Credentials are stored in Obsidian’s secret storage. Imported notes stay in your vault and are included in any sync or backup you use for that vault. The plugin has no telemetry.
 
+The catalog cache is stored with the plugin's data in your vault, associated with the connected account. It contains book details and their IDs, and is included in any sync or backup of that plugin data.
+
 To find existing book notes, sync scans local Markdown files for Hardcover IDs and URLs, skipping excluded folders and the selected template. Matching happens locally.
 
 On mobile, **Copy sign-in link** writes the authorization link to your clipboard only when you press it. The plugin never reads your clipboard.
+
+**Copy report** copies performance counts and timings only when pressed. Performance reports contain no credentials, book titles, note paths, or note content and are never uploaded automatically.
 
 ## License
 

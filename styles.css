@@ -100,3 +100,8 @@
   min-inline-size: 28px;
   min-block-size: 28px;
 }
+.hardcover-sync-performance {
+  width: 100%;
+  font-family: var(--font-monospace);
+  white-space: pre;
+}
