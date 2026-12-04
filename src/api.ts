@@ -111,6 +111,39 @@ function bookCatalog(book: Record<string, unknown>): BookCatalog {
     genres: genres(book.cached_tags)
   };
 }
+
+// @lat: [[lat.md/sync#Reading integration#Selected editions]]
+function applyEdition(book: CatalogBook, row: Record<string, unknown>): CatalogBook {
+  if (row.edition_id === null) {
+    if (row.edition !== null) throw new Error('Hardcover returned inconsistent edition data. No notes were changed.');
+    return book;
+  }
+  const id = integer(row.edition_id);
+  // A selected edition can be unavailable; retain the book-level fallback.
+  if (row.edition === null) return book;
+  const edition = record(row.edition);
+  if (integer(edition.id) !== id || integer(edition.book_id) !== book.id) {
+    throw new Error('Hardcover returned inconsistent edition data. No notes were changed.');
+  }
+  const title = optionalText(edition.title), subtitle = optionalText(edition.subtitle);
+  const authors = [...new Set(array(edition.contributions)
+    .map(value => string(record(record(value).author).name)).filter(name => name.trim()))];
+  const pages = optionalInt(edition.pages), releaseDate = date(edition.release_date ?? null);
+  const releaseYear = optionalInt(edition.release_year) ?? (releaseDate ? Number(releaseDate.slice(0, 4)) : null);
+  return {
+    ...book,
+    title: title?.trim() ? title : book.title,
+    authors: authors.length ? authors : book.authors,
+    catalog: {
+      ...book.catalog,
+      subtitle: subtitle?.trim() ? subtitle : book.catalog.subtitle,
+      pages: pages !== null && pages > 0 ? pages : book.catalog.pages,
+      releaseDate: releaseDate ?? book.catalog.releaseDate,
+      releaseYear: releaseYear ?? book.catalog.releaseYear,
+      coverUrl: coverUrl(edition.cached_image) ?? book.catalog.coverUrl
+    }
+  };
+}
 function date(value: unknown): string | null {
   if (value === null) return null;
   const result = string(value);
@@ -240,6 +273,11 @@ export class HardcoverClient {
       const data = await this.query(`query Library($user: Int!, $after: Int!) {
         user_books(where: {user_id: {_eq: $user}, id: {_gt: $after}}, order_by: {id: asc}, limit: 100) {
           id book_id status_id rating starred date_added first_started_reading_date last_read_date
+          edition_id
+          edition {
+            id book_id title subtitle pages release_date release_year cached_image
+            contributions { author { name } }
+          }
           ${convertReviewHtml ? 'has_review review_markdown review_raw review review_slate' : ''}
           user_book_reads(order_by: {id: desc}, limit: 1) { progress_pages }
         }
@@ -285,7 +323,7 @@ export class HardcoverClient {
           throw new Error('Hardcover returned incomplete review data. No notes were changed.');
         }
         const reads = array(row.user_book_reads);
-        books.push({ ...book,
+        books.push({ ...applyEdition(book, row),
           status: integer(row.status_id), rating: numberOrNull(row.rating, 5), starred: row.starred,
           dateAdded: date(row.date_added ?? null),
           started: date(row.first_started_reading_date), finished: date(row.last_read_date),

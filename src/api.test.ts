@@ -4,8 +4,100 @@ import { HardcoverClient } from './api.ts';
 import type { Http } from './api.ts';
 import { DEFAULT_FIELDS, bookProperties, planSync } from './core.ts';
 
-const row = { id: 10, book_id: 20, status_id: 3, rating: '4.5', starred: true, date_added: '2026-10-01', first_started_reading_date: null, last_read_date: '2026-11-20', user_book_reads: [{ progress_pages: 100 }] };
+const row = { id: 10, book_id: 20, edition_id: null, edition: null, status_id: 3, rating: '4.5', starred: true, date_added: '2026-10-01', first_started_reading_date: null, last_read_date: '2026-11-20', user_book_reads: [{ progress_pages: 100 }] };
 const catalog = { id: 20, title: 'Physical or digital', slug: 'physical-or-digital', contributions: [{ author: { name: 'Example' } }] };
+
+const editionBook = { ...catalog, subtitle: 'Book subtitle', description: 'Book description', pages: 400,
+  release_date: '1980-01-02', release_year: 1980, cached_image: { url: 'https://images.example.test/book.jpg' },
+  cached_tags: { Genre: [{ tag: 'Science fiction' }] } };
+const edition = { id: 200, book_id: 20, title: 'Translated edition', subtitle: 'Edition subtitle', pages: 320,
+  release_date: '2022-03-04', release_year: 2022, cached_image: { url: 'https://images.example.test/edition.jpg' },
+  contributions: [{ author: { name: 'Edition author' } }] };
+
+async function editionLibrary(entry: Record<string, unknown>, cache?: unknown) {
+  const requests: string[] = [];
+  const client = new HardcoverClient(async request => {
+    const { query, variables } = JSON.parse(request.body ?? '') as { query: string; variables: { after: number } };
+    requests.push(query);
+    const data = query.startsWith('query Viewer') ? { me: [{ id: 7 }] }
+      : query.startsWith('query Library') ? { user_books: variables.after ? [] : [{ ...row, ...entry }] }
+        : { books: [editionBook] };
+    return { status: 200, json: { data } };
+  }, 'token', async () => {});
+  return { ...await client.library(undefined, { catalogCache: cache }), requests };
+}
+
+// @lat: [[lat.md/development#Development#Validation#Selected edition tests]]
+void test('selected edition metadata overrides book values while book identity and personal records stay intact', async () => {
+  const result = await editionLibrary({ edition_id: edition.id, edition });
+  const book = result.books[0];
+  assert.equal(book.id, 20);
+  assert.equal(book.slug, catalog.slug);
+  assert.equal(book.title, edition.title);
+  assert.deepEqual(book.authors, ['Edition author']);
+  assert.equal(book.rating, 4.5);
+  assert.equal(book.progressPages, 100);
+  assert.equal(book.finished, row.last_read_date);
+  assert.deepEqual(book.catalog, { subtitle: edition.subtitle, description: editionBook.description,
+    pages: edition.pages, releaseDate: edition.release_date, releaseYear: edition.release_year,
+    coverUrl: edition.cached_image.url, genres: ['Science fiction'] });
+  assert.equal(bookProperties(book, DEFAULT_FIELDS).hardcover_pages, 320);
+  assert.match(result.requests[1], /edition_id\s+edition\s*\{/);
+  assert.match(result.requests[1], /id book_id title subtitle pages release_date release_year cached_image/);
+  assert.match(result.requests[1], /user_id: \{_eq: \$user\}/);
+  assert.equal(result.catalogCache.entries['20'].book.title, catalog.title);
+  assert.equal(result.catalogCache.entries['20'].book.catalog.pages, editionBook.pages);
+  assert.doesNotMatch(JSON.stringify(result.catalogCache), /Translated edition|Edition author|edition_id/);
+});
+
+void test('missing or unavailable editions and empty edition fields fall back to book values independently', async () => {
+  const base = (await editionLibrary({})).books[0];
+  for (const entry of [
+    { edition_id: null, edition: null },
+    { edition_id: edition.id, edition: null },
+    { edition_id: edition.id, edition: { ...edition, title: ' ', subtitle: '', pages: null,
+      release_date: null, release_year: null, cached_image: null, contributions: [] } },
+    { edition_id: edition.id, edition: { ...edition, title: null, subtitle: null, pages: 0,
+      release_date: null, release_year: null, cached_image: { url: 'javascript:alert(1)' },
+      contributions: [{ author: { name: ' ' } }] } }
+  ]) assert.deepEqual((await editionLibrary(entry)).books[0], base);
+  const partial = (await editionLibrary({ edition_id: edition.id,
+    edition: { ...edition, pages: null, release_year: null, subtitle: null } })).books[0];
+  assert.equal(partial.title, edition.title);
+  assert.equal(partial.catalog.pages, editionBook.pages);
+  assert.equal(partial.catalog.subtitle, editionBook.subtitle);
+  assert.equal(partial.catalog.releaseYear, 2022);
+  assert.equal(partial.catalog.releaseDate, edition.release_date);
+});
+
+void test('edition changes and clearing the selection bypass a warm book cache without extra requests', async () => {
+  const first = await editionLibrary({ edition_id: edition.id, edition });
+  const saved = JSON.stringify(first.catalogCache);
+  const entry = { edition_id: 201, edition: { ...edition, id: 201, title: 'Another edition', pages: 500 } };
+  const warm = await editionLibrary(entry, first.catalogCache);
+  const cold = await editionLibrary(entry);
+  assert.deepEqual(warm.books, cold.books);
+  assert.equal(warm.books[0].catalog.pages, 500);
+  assert.equal(warm.requests.length, 3);
+  assert.ok(warm.requests.every(query => !query.startsWith('query Catalog')));
+  const corrected = await editionLibrary({ edition_id: 201, edition: { ...entry.edition, pages: 501 } }, warm.catalogCache);
+  assert.equal(corrected.books[0].catalog.pages, 501);
+  const cleared = await editionLibrary({ edition_id: null, edition: null }, corrected.catalogCache);
+  assert.deepEqual(cleared.books, (await editionLibrary({})).books);
+  assert.equal(JSON.stringify(first.catalogCache), saved);
+});
+
+void test('inconsistent edition identity and malformed edition metadata reject the whole library', async () => {
+  for (const invalid of [
+    { edition_id: edition.id, edition: { ...edition, id: 999 } },
+    { edition_id: edition.id, edition: { ...edition, book_id: 999 } },
+    { edition_id: null, edition },
+    { edition_id: '200', edition },
+    { edition_id: edition.id, edition: undefined },
+    { edition_id: edition.id, edition: { ...edition, pages: '320' } },
+    { edition_id: edition.id, edition: { ...edition, release_date: 'invalid' } }
+  ]) await assert.rejects(editionLibrary(invalid));
+});
 
 void test('library uses authenticated user scoping, keyset pagination, and keeps fetching short pages', async () => {
   const requests: { query: string; variables: Record<string, unknown> }[] = [];

@@ -123,11 +123,12 @@ void test('the built-in book template matches the requested layout and preserves
   assert.equal(renderBookBody(updated, bookOutput(changed, DEFAULT_FIELDS, layout)), updated);
 });
 
-void test('default YAML duplicates displayed metadata including genres but leaves description body-only', () => {
+void test('default YAML duplicates displayed metadata but leaves description body-only and subtitle placeholder-only', () => {
   const book = { ...TEST_BOOKS[0], catalog: { ...TEST_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
   const output = bookOutput(book, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS));
   const expected = bookProperties(book, DEFAULT_FIELDS);
   delete expected.hardcover_description;
+  delete expected.hardcover_subtitle;
   assert.deepEqual(output.properties, expected);
   const body = renderBookBody(defaultBookTemplate(book), output);
   const note = { path: 'Book.md', body, frontmatter: output.properties };

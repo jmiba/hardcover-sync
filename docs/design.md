@@ -55,9 +55,9 @@ Before shipping incremental fetching, compare its results with a full sync on th
 
 Adapt the idea of a small test run to the existing read-only preview. Show totals for creates, updates, and conflicts, with a short expandable sample and a clear way to see every conflict. Limit the display while still using the complete sync plan so identity collisions and list changes remain visible. A short preview should help a user check their folder, mappings, and existing note matches before applying anything. [Test sync documentation](https://github.com/aliceinwaterdeep/obsidian-hardcover#setup)
 
-### 3. Explore optional edition and reread metadata
+### 3. Explore additional edition and reread metadata
 
-The other plugin distinguishes works from editions and exposes reread summaries. Check which edition and session fields Hardcover can supply with the current read scopes. Start with an opt-in field or two that solve a concrete problem, such as ISBN or format for the edition actually read, or a read count. Define the source when there are multiple sessions or no linked edition. Keep book ID as the note identity, preserve existing mappings, and exercise upgrades and rereads with different editions. [Template variables](https://github.com/aliceinwaterdeep/obsidian-hardcover#available-variables)
+Metadata now follows the edition selected on the current library entry, with individual book-level fallbacks and fresh edition reads alongside cached book metadata. Book ID remains the note identity. ISBN, format, language, and reread summaries remain possible additions. Define their source when sessions use different editions or have no linked edition, and preserve existing mappings. [Template variables](https://github.com/aliceinwaterdeep/obsidian-hardcover#available-variables)
 
 Author and series grouping can wait for a concrete use case. Automatic moving, renaming, and whole-body template regeneration would change the existing-note workflow. The current Markdown and Templater paths already cover custom layouts.
 

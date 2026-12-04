@@ -1,6 +1,6 @@
 # Community submission assessment
 
-Version 0.4.1 adds a configurable review section heading with legacy compatibility, retaining catalog caching, local performance reports, corrected body text escaping, searchable settings, and GitHub build attestations.
+Version 0.5.0 follows the edition selected in the Hardcover library, with book-level fallbacks, and defaults Subtitle to Placeholder only for new configurations. It retains configurable review headings, catalog caching, local performance reports, searchable settings, and GitHub build attestations.
 
 ## Submission details
 
@@ -11,11 +11,11 @@ Version 0.4.1 adds a configurable review section heading with legacy compatibili
 | Plugin ID | `hardcover-sync` |
 | Name | Hardcover Sync |
 | Description | Sync reading lists, ratings, and progress from Hardcover. |
-| Version | `0.4.1` |
+| Version | `0.5.0` |
 | Minimum Obsidian version | `1.11.5` |
 | Platforms | Desktop and mobile |
 | License | MIT |
-| Release | [0.4.1](https://github.com/jmiba/hardcover-sync/releases/tag/0.4.1) |
+| Release | [0.5.0](https://github.com/jmiba/hardcover-sync/releases/tag/0.5.0) |
 | Icon available in repository | `assets/hardcover-sync-icon.png` |
 | Support | [GitHub issues](https://github.com/jmiba/hardcover-sync/issues) |
 
@@ -35,7 +35,7 @@ Hardcover supplies reading records. Optionally import your reviews or publish a 
 - Read-only Hardcover OAuth scopes with PKCE by default, with opt-in review publishing requesting write scopes; credentials in Obsidian SecretStorage. A personal token remains available as an alternative.
 - README disclosure of the Hardcover account requirement, network requests, review publishing, external covers, vault and catalog-cache storage, local note scanning, and optional sign-in link and performance-report copying. No client telemetry or automatic plugin updating.
 - Runtime uses Obsidian and browser APIs rather than Node/Electron. The SecretStorage APIs used are available before the declared minimum Obsidian version.
-- Local validation runs ESLint, 61 automated tests, TypeScript compilation, production build, release packaging checks, and Lat graph validation.
+- Local validation runs ESLint, 66 automated tests, TypeScript compilation, production build, release packaging checks, and Lat graph validation.
 - Settings support Obsidian's search API on 1.13 and later, with a shared fallback for older supported versions. Lint reports no warnings.
 - A tag-based GitHub Actions workflow builds and attests all three release assets, verifies uploaded checksums, and publishes the release.
 
@@ -59,9 +59,10 @@ The vault-enumeration and clipboard recommendations describe necessary, disclose
 
 - Install the published assets in a clean test vault and confirm the removed Goodreads and highlight controls are absent.
 - Run a live Hardcover preview, initial sync, and repeat sync; verify personal content and existing highlights survive. Synthetic tests cover preservation and repeat planning, but do not replace the live pass.
+- Verify a selected edition, an edition switch, and clearing the selection against a live account. Automated API and plugin integration tests cover precedence, fallbacks, warm caching, preview, and preservation; they do not establish live API acceptance.
 - Exercise a live access-token refresh, disconnect/revocation, and reconnect. These paths have automated tests; end-to-end verification remains outstanding.
 - Record Android-specific and multi-vault callback checks separately; the general mobile sync path has been confirmed by the user.
-- Review the directory's scanner results for 0.4.1. Capability recommendations may remain because note matching and user-requested copying are intentional.
+- Review the directory's scanner results for 0.5.0. Capability recommendations may remain because note matching and user-requested copying are intentional.
 
 ## Submission route
 

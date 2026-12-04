@@ -5,7 +5,7 @@ import type { CatalogCacheData } from './catalog-cache.ts';
 import { HardcoverClient } from './api.ts';
 import { TEST_BOOKS } from './test-fixtures.ts';
 
-const rows = [20, 21, 22].map((id, i) => ({ id: i + 10, book_id: id, status_id: 3, rating: 4, starred: true,
+const rows = [20, 21, 22].map((id, i) => ({ id: i + 10, book_id: id, edition_id: null, edition: null, status_id: 3, rating: 4, starred: true,
   date_added: '2026-01-01', first_started_reading_date: '2026-01-02', last_read_date: '2026-01-03',
   user_book_reads: [{ progress_pages: 100 }], has_review: true, review_markdown: 'Original review' }));
 const catalog = rows.map(row => ({ id: row.book_id, title: `Title ${row.book_id}`, slug: `book-${row.book_id}`,

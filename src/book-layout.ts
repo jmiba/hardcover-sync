@@ -26,6 +26,7 @@ export type BookField = keyof typeof BOOK_FIELDS;
 export type Placement = 'yaml' | 'body' | 'both' | 'off';
 export type LayoutSettings = Partial<Record<BookField, { placement: Placement; name?: string }>>;
 export const DEFAULT_METADATA_LAYOUT: LayoutSettings = {
+  hardcover_subtitle: { placement: 'off' },
   hardcover_authors: { placement: 'both' },
   hardcover_cover_url: { placement: 'both' },
   hardcover_description: { placement: 'body' },

@@ -8,7 +8,7 @@ Hardcover is the source for reading records. Make reading updates there, then sy
 
 - A note for each book on your Want to Read, Currently Reading, and Read shelves.
 - A **Reading lists.md** overview, grouped by reading status.
-- Book covers, descriptions, authors, genres, and publication details.
+- Book covers, descriptions, authors, genres, and publication details, following your selected Hardcover edition where available.
 - Your ratings, starred status, reading dates, and progress when available in Hardcover.
 - A **My review** section with optional import and publishing, plus **My notes** for your thoughts, quotes, and links.
 
@@ -49,7 +49,9 @@ Keep a backup before your first import into a vault with existing book notes.
 
 Update your books on Hardcover, then click the refresh icon in Obsidian’s ribbon or run **Sync reading records now** from the command palette.
 
-Book details such as titles, authors, covers, and descriptions are cached for seven days to speed up repeat syncs. Run **Hardcover Sync: Refresh catalog and sync** to retrieve the latest details immediately and update your notes. Reading status, ratings, dates, progress, and imported reviews are fetched fresh on every sync.
+Metadata follows the edition selected in your Hardcover library: its title, subtitle, authors, cover, page count, and publication date take precedence, with missing values falling back to the general book record. Description and genres come from the book record. Switching or clearing the edition updates managed fields in the same note on the next sync.
+
+General book details are cached for seven days to speed up repeat syncs. Run **Hardcover Sync: Refresh catalog and sync** to retrieve the latest book details immediately and update your notes. Selected edition details, reading status, ratings, dates, progress, and imported reviews are fetched fresh on every sync.
 
 For automatic updates, enable **Poll while Obsidian is open**. The default interval is 30 minutes and the minimum is 5 minutes. Sync stops when Obsidian or the plugin is closed.
 
@@ -77,7 +79,7 @@ If the existing review changes after preview, the command shows the latest versi
 
 New notes use the title, an optional subtitle, authors, cover, description, and genres, followed by **My review** and **My notes**. Keep the text you want to review under **My review** and your other writing under **My notes**.
 
-By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, subtitle, reading details, and other book information.
+By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, reading details, and other book information. Subtitle defaults to **Placeholder only**, so it is omitted from Properties unless you choose another placement. Existing saved layouts are preserved on update.
 
 Sync refreshes the imported properties and marked text blocks. It preserves your personal writing, unrelated properties, filenames, and folder locations. The title and subtitle headings are set when a note is created; later syncs preserve those headings.
 
@@ -97,7 +99,7 @@ Use **Excluded folders** to skip folders such as archives or templates. Exclusio
 
 ## Make the layout your own
 
-Under **Book metadata**, choose where each field appears: in **YAML** (Obsidian Properties), the **Note body**, or **both**. You can also rename properties to match your vault’s conventions, such as `authors` or `pages`.
+Under **Book metadata**, choose where each field appears: in **YAML** (Obsidian Properties), the **Note body**, or **YAML and note body**. Choose **Placeholder only** to keep a field out of Properties and the automatic metadata section; it will still fill any explicit field placeholders in your note. You can also rename properties to match your vault’s conventions, such as `authors` or `pages`.
 
 For more control, use your own Markdown template or an optional Templater template. Start with the [customization guide](docs/customization.md), which explains field placeholders and includes examples.
 

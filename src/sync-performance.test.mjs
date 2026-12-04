@@ -63,7 +63,7 @@ function host({ failCreate = false } = {}) {
       files.get(file.path).text = change(files.get(file.path).text); writes++;
     }
   } };
-  const rows = [20, 21].map((id, i) => ({ id: i + 1, book_id: id, status_id: 3, rating: null, starred: false,
+  const rows = [20, 21].map((id, i) => ({ id: i + 1, book_id: id, edition_id: null, edition: null, status_id: 3, rating: null, starred: false,
     first_started_reading_date: null, last_read_date: null, user_book_reads: [] }));
   const catalogs = rows.map(row => ({ id: row.book_id, title: 'Private book', slug: `private-${row.book_id}`, contributions: [] }));
   const module = { exports: {} };
@@ -218,6 +218,55 @@ test('failed apply records completed writes, busy calls add no report, and histo
   for (let i = 0; i < 10; i++) await h.plugin.sync(true, true);
   assert.equal(h.plugin.performanceReports.length, 10);
   assert.equal(h.plugin.performanceReports.every(run => run.outcome === 'success'), true);
+});
+
+// @lat: [[lat.md/development#Development#Validation#Selected edition integration tests]]
+test('edition changes update managed metadata in the same note through preview, warm sync and clearing the selection', async () => {
+  const h = host();
+  h.plugin.config.reviewImport = true;
+  h.plugin.config.metadataLayout.hardcover_title = { placement: 'both' };
+  for (const row of h.rows) { row.has_review = true; row.review_markdown = 'Imported review'; }
+  h.files.get('Templates/Book.md').text = '# My heading\n\n## My review\n\n## My notes\nPersonal text\n';
+  h.catalogs[0].pages = 400;
+  h.catalogs[0].cached_image = { url: 'https://images.example.test/book.jpg' };
+  await h.plugin.sync(false);
+  const path = 'Books/Private book (20).md', original = h.files.get(path).text;
+  const size = h.files.size, writes = h.counts().writes;
+  const previousCache = JSON.stringify(h.plugin.state.catalogCache);
+  const previousBaselines = JSON.stringify(h.plugin.state.reviewBaselines);
+  h.rows[0].edition_id = 200;
+  h.rows[0].edition = { id: 200, book_id: 20, title: 'Selected edition', subtitle: null, pages: 320,
+    release_date: '2022-03-04', release_year: 2022,
+    cached_image: { url: 'https://images.example.test/edition.jpg' }, contributions: [] };
+  await h.plugin.sync(true);
+  assert.equal(h.files.get(path).text, original);
+  assert.equal(h.counts().writes, writes);
+  assert.equal(JSON.stringify(h.plugin.state.catalogCache), previousCache);
+  assert.equal(h.plugin.performanceReports.at(-1).counts.plannedUpdates, 1);
+  await h.plugin.sync(false);
+  const report = h.plugin.performanceReports.at(-1);
+  assert.equal(report.outcome, 'success');
+  assert.equal(report.counts.updated, 1);
+  assert.equal(report.counts.created, 0);
+  assert.equal(report.stages.catalog.requests, 0);
+  assert.equal(h.files.size, size);
+  const updated = h.files.get(path).text;
+  assert.match(updated, /"hardcover_title":"Selected edition"/);
+  assert.match(updated, /"hardcover_pages":320/);
+  assert.match(updated, /https:\/\/images.example.test\/edition.jpg/);
+  assert.match(updated, /# My heading/);
+  assert.match(updated, /## My review\n\nImported review\n\n## My notes\nPersonal text/);
+  assert.equal(h.plugin.state.catalogCache.entries['20'].book.catalog.pages, 400);
+  assert.equal(JSON.stringify(h.plugin.state.reviewBaselines), previousBaselines);
+  const repeatWrites = h.counts().writes;
+  await h.plugin.sync(false);
+  assert.equal(h.plugin.performanceReports.at(-1).counts.unchanged, 2);
+  assert.equal(h.counts().writes, repeatWrites);
+  h.rows[0].edition_id = null;
+  h.rows[0].edition = null;
+  await h.plugin.sync(false);
+  assert.equal(h.files.size, size);
+  assert.equal(h.files.get(path).text, original);
 });
 
 // @lat: [[lat.md/development#Development#Validation#Catalog cache integration tests]]

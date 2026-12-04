@@ -18,7 +18,7 @@ The sync changes managed YAML and marked body sections. Previously imported high
 
 [[src/book-layout.ts#bookOutput]] writes the book ID in YAML and places each optional field in YAML, in a marked body section, in both, or only at explicit placeholders.
 
-[[src/book-layout.ts#DEFAULT_METADATA_LAYOUT]] places the description only in the body; authors, cover, and genres use both YAML and body blocks. Other fields default to YAML. Saved layouts, including their custom names, are kept on upgrade.
+[[src/book-layout.ts#DEFAULT_METADATA_LAYOUT]] places the subtitle at placeholders only and the description only in the body; authors, cover, and genres use both YAML and body blocks. Other fields default to YAML. Saved layouts, including their custom names, are kept on upgrade.
 
 YAML names can be customized. Saved managed names allow later renaming or removal without guessing from unrelated properties. Existing vaults start from the legacy names. A shared placeholder sets where the book info section appears. Sync reports malformed marker pairs as conflicts.
 
@@ -64,6 +64,16 @@ The library query supplies `date_added` independently of current reading status.
 
 Queries are scoped to the authenticated user, paced to avoid request bursts, and rejected on HTTP or GraphQL errors, invalid values, or incomplete catalogue data. Authentication uses either OAuth or a personal API token from Obsidian SecretStorage.
 
+## Selected editions
+
+[[src/api.ts#applyEdition]] overlays the edition selected on the current library entry onto book metadata without changing the note's book identity.
+
+The live library query includes the entry's edition ID and edition details. Nonblank title and subtitle, nonempty contributors, positive page count, HTTPS cover, publication date, and publication year take precedence over book values. Missing values fall back individually; a missing edition year can be derived from its publication date. Description and genres remain book-level because the edition schema has no description and genres classify the work.
+
+No selection or an unavailable edition uses book metadata. A returned edition must match both the selected ID and parent book; inconsistent identities or malformed typed values fail the library fetch before note writes. Book IDs, book URLs, existing filenames, personal text, reading records, and review baselines retain their existing handling. Existing static template headings are preserved; managed fields refresh with the resolved metadata.
+
+Edition details are fetched within library pages on every sync, including previews, and are never written into the book catalog cache. Changing or clearing an edition therefore takes effect on the next sync without additional GraphQL requests or a catalog refresh. Historical reading-session editions do not override the current library selection.
+
 ## Performance measurement
 
 [[src/performance.ts#SyncPerformance]] measures each sync or preview using a monotonic clock, with separate account, library, catalog, local scan, planning, and apply stages.
@@ -78,7 +88,7 @@ The plugin retains the latest ten reports in memory until reload. [[src/main.ts#
 
 [[src/catalog-cache.ts#CatalogCache]] reuses validated catalog metadata for the authenticated account while every sync still fetches the complete current library and personal reading records.
 
-The cache holds only book ID, title, slug, authors, and catalog fields. Status, ratings, starred flags, dates, progress, and opted-in reviews always come from live library pages. Entries expire after [[src/catalog-cache.ts#CATALOG_CACHE_MAX_AGE_MS|the cache lifetime]]. Unsupported schemas, another account, invalid entries, and future timestamps cause misses; missing entries are fetched in the current page's catalog batch. A failed catalog request is not replaced with stale data.
+The cache holds only book-level ID, title, slug, authors, and catalog fields. Status, ratings, starred flags, dates, progress, opted-in reviews, and selected edition metadata always come from live library pages. [[lat.md/sync#Reading integration#Selected editions]] describes the uncached edition overlay. Entries expire after [[src/catalog-cache.ts#CATALOG_CACHE_MAX_AGE_MS|the cache lifetime]]. Unsupported schemas, another account, invalid entries, and future timestamps cause misses; missing entries are fetched in the current page's catalog batch. A failed catalog request is not replaced with stale data.
 
 [[src/api.ts#HardcoverClient#library]] builds a separate candidate cache containing only books present in the complete library. [[src/main.ts#HardcoverSync#sync]] saves it in plugin data only after applying a successful sync, reverting the in-memory cache if that save fails. Previews and failed runs retain the previous cache. Cached values are validated and copied before use; personal fields and unknown stored properties are discarded.
 

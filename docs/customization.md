@@ -6,6 +6,10 @@ The built-in layout works without a template. This guide covers custom property 
 
 Under **Hardcover Sync → Book metadata**, choose **YAML**, **Note body**, **YAML and note body**, or **Placeholder only** for each optional catalog or reading field. YAML keeps the original property names by default. Enter a name such as `pages`, `authors`, or `title` to use an existing vault convention. A name you select is then managed by Hardcover Sync.
 
+Metadata uses the edition selected on your Hardcover library entry. Its title, subtitle, authors, cover, positive page count, publication date, and publication year override the corresponding book values where available; blank or missing fields fall back individually. If only an edition publication date is available, its year supplies the publication year. Description and genres remain book-level. No selection or an unavailable edition uses the general book metadata. The current library selection takes precedence over editions from historical reading sessions.
+
+Edition details are fetched fresh on every sync, even with a warm catalog cache. Switching or clearing the edition updates managed fields in the existing note without changing its book ID, URL, or filename. Existing headings and direct Templater output remain creation-time text; use field placeholders for values that should follow later edition changes.
+
 **Date added to library** (`hardcover_date_added`) is Hardcover’s library entry date. It records when you saved a book if you originally added it as **Want to Read**, and stays available after you start or finish it. To place it in a Templater note body, use `<% book.field("hardcover_date_added") %>` on its own line. The raw value is `book.dateAdded`.
 
 For example, put cover, genres, and description in the body and store page count as `pages` in YAML. To keep only the ID and your personal properties in YAML, choose **Note body** or **Placeholder only** for every optional field. Use **Preview reading note changes** before applying a new layout to existing notes. Sync removes the prior managed properties when you move, rename, or omit them.

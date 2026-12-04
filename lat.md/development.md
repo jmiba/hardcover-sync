@@ -72,6 +72,18 @@ It verifies account and schema isolation, expiry, corrupt entries, missing metad
 
 Previews, failed refreshes, failed applies, and failed saves preserve the previous cache. A successful full-library sync prunes removed entries without deleting existing notes. Warm repeats avoid catalog requests while maintaining the same note output.
 
+### Selected edition tests
+
+[[src/api.test.ts]] verifies edition precedence and individual book-level fallbacks through the library query.
+
+Coverage includes absent and unavailable editions, blank fields, unusable covers, missing or zero page counts, derived publication years, mismatched identities, and malformed metadata. Warm-cache tests compare cold results after edition switches, corrections, and clearing the selection, and ensure the book cache is never contaminated by edition values.
+
+### Selected edition integration tests
+
+[[src/sync-performance.test.mjs]] verifies edition changes through the actual plugin sync path with a warm catalog cache.
+
+Preview leaves notes and cache untouched. Apply updates managed YAML and body fields in the existing file while preserving headings, personal text, reviews and baselines. Repeat sync writes nothing; clearing the selection restores book values without creating a duplicate note or making catalog requests.
+
 ## Navigation
 
 Lat.md documents implemented behaviour in [[lat.md/lat.md]]. CodeGraph indexes source symbols; use it before searching or reading code to locate implementation and callers.
