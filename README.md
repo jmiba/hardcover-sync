@@ -9,7 +9,7 @@ Hardcover is the source for reading records. Make reading updates there, then sy
 - A note for each book on your Want to Read, Currently Reading, and Read shelves.
 - A **Reading lists.md** overview, grouped by reading status.
 - Book covers, descriptions, authors, genres, and publication details, following your selected Hardcover edition where available.
-- Your ratings, starred status, reading dates, and progress when available in Hardcover.
+- Your ratings, reading dates, and progress when available in Hardcover.
 - A **My review** section with optional import and publishing, plus **My notes** for your thoughts, quotes, and links.
 
 You need **Obsidian 1.11.5 or later**, a Hardcover account, and an internet connection to sync. No template plugin is required.
@@ -38,7 +38,7 @@ Already installed it from the Community directory? Open **Settings → Community
 2. Under **Hardcover connection**, select **Sign in with Hardcover** and click **Connect**.
 3. Approve read access in your browser, then return to Obsidian. Keep the same vault open until the connection shows **Connected on this device**.
 4. Choose a **Book folder** for new book notes and the reading-list overview. The default is `Books`.
-5. Open the command palette and run **Hardcover Sync: Preview reading note changes** to see what will be created or updated. Preview does not change your notes.
+5. Open the command palette and run **Hardcover Sync: Preview reading note changes**. Check totals for creates, metadata updates, unchanged records, and conflicts. Each group shows up to five entries; expand **Show remaining…** to see the rest, including every conflict. Reviews, skipped notes, and the reading-list refresh appear separately. Preview does not change your notes.
 6. Run **Hardcover Sync: Sync reading records now** to apply the changes.
 
 On mobile, tap **Open Hardcover in browser**. If the browser does not open, use **Copy sign-in link** and paste it into your browser. Connect separately on each device where you want to run sync.
@@ -79,7 +79,7 @@ If the existing review changes after preview, the command shows the latest versi
 
 New notes use the title, an optional subtitle, authors, cover, description, and genres, followed by **My review** and **My notes**. Keep the text you want to review under **My review** and your other writing under **My notes**.
 
-By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, reading details, and other book information. Subtitle defaults to **Placeholder only**, so it is omitted from Properties unless you choose another placement. Existing saved layouts are preserved on update.
+By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, reading details, and other book information. Subtitle and Starred default to **Placeholder only**, so they are omitted from Properties unless you choose another placement. The API exposes Starred, but its purpose in the current Hardcover interface is unverified. Existing saved layouts are preserved on update; to hide Starred in an existing configuration, choose **Book metadata → Starred → Placeholder only**.
 
 Sync refreshes the imported properties and marked text blocks. It preserves your personal writing, unrelated properties, filenames, and folder locations. The title and subtitle headings are set when a note is created; later syncs preserve those headings.
 

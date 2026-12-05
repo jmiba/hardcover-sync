@@ -1,5 +1,22 @@
 .hardcover-sync-preview { max-height: 60vh; overflow: auto; }
 .hardcover-sync-preview li { margin-bottom: 0.4em; }
+.hardcover-sync-preview { overflow-wrap: anywhere; }
+.hardcover-sync-preview summary { cursor: pointer; color: var(--text-accent); }
+.hardcover-sync-preview-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--size-4-2);
+}
+.hardcover-sync-preview-totals > div {
+  padding: var(--size-4-2);
+  background: var(--background-secondary);
+  border-radius: var(--radius-s);
+}
+.hardcover-sync-preview-totals dt { font-size: var(--font-ui-small); overflow-wrap: anywhere; }
+.hardcover-sync-preview-totals dd { margin: 0; font-size: var(--font-ui-large); font-weight: var(--font-semibold); }
+@media (max-width: 480px) {
+  .hardcover-sync-preview-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .hardcover-sync-review-preview { max-height: 48vh; overflow: auto; }
 .hardcover-sync-review-preview pre {
   white-space: pre-wrap;

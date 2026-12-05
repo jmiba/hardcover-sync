@@ -60,6 +60,12 @@ The tests distinguish request and wait durations from total stage time, and ensu
 
 It verifies preview performs no writes or account binding, initial apply and unchanged repeats count completed work separately, and failed apply retains partial writes. Busy calls do not generate measurements, history is bounded, and measurement adds no network requests.
 
+### Sync preview tests
+
+[[src/sync-performance.test.mjs]] exercises the rendered preview through the actual sync planner, with mixed actions beyond the sample limit, empty libraries, unchanged runs, and review conflicts.
+
+Tests verify full totals, destination and matching properties, expansion to every change and conflict without duplicate rows, skipped-note and reading-list visibility, and preservation of notes and persisted state while previewing or expanding. Applying the same inputs confirms the planned create, update and conflict counts. [[src/core.test.ts]] verifies starred is omitted by the new default while explicit placeholders and saved implicit or aliased placements remain supported.
+
 ### Catalog cache tests
 
 [[src/catalog-cache.test.ts]] compares cached and uncached library results, including complete pagination, fresh personal records, cleared values and review changes.

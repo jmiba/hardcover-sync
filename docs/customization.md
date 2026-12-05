@@ -6,6 +6,8 @@ The built-in layout works without a template. This guide covers custom property 
 
 Under **Hardcover Sync → Book metadata**, choose **YAML**, **Note body**, **YAML and note body**, or **Placeholder only** for each optional catalog or reading field. YAML keeps the original property names by default. Enter a name such as `pages`, `authors`, or `title` to use an existing vault convention. A name you select is then managed by Hardcover Sync.
 
+New configurations put **Starred** at **Placeholder only**, keeping it out of Properties and the automatic metadata section. Its purpose in the current Hardcover interface is unverified. Explicit placeholders still work, and existing saved placements and property names remain unchanged.
+
 Metadata uses the edition selected on your Hardcover library entry. Its title, subtitle, authors, cover, positive page count, publication date, and publication year override the corresponding book values where available; blank or missing fields fall back individually. If only an edition publication date is available, its year supplies the publication year. Description and genres remain book-level. No selection or an unavailable edition uses the general book metadata. The current library selection takes precedence over editions from historical reading sessions.
 
 Edition details are fetched fresh on every sync, even with a warm catalog cache. Switching or clearing the edition updates managed fields in the existing note without changing its book ID, URL, or filename. Existing headings and direct Templater output remain creation-time text; use field placeholders for values that should follow later edition changes.

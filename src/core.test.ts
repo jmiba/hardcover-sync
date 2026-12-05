@@ -123,12 +123,13 @@ void test('the built-in book template matches the requested layout and preserves
   assert.equal(renderBookBody(updated, bookOutput(changed, DEFAULT_FIELDS, layout)), updated);
 });
 
-void test('default YAML duplicates displayed metadata but leaves description body-only and subtitle placeholder-only', () => {
+void test('default YAML duplicates displayed metadata but leaves description body-only and subtitle and starred placeholder-only', () => {
   const book = { ...TEST_BOOKS[0], catalog: { ...TEST_BOOKS[0].catalog, coverUrl: 'https://example.test/cover.jpg' } };
   const output = bookOutput(book, DEFAULT_FIELDS, resolveLayout(DEFAULT_METADATA_LAYOUT, DEFAULT_FIELDS));
   const expected = bookProperties(book, DEFAULT_FIELDS);
   delete expected.hardcover_description;
   delete expected.hardcover_subtitle;
+  delete expected.hardcover_starred;
   assert.deepEqual(output.properties, expected);
   const body = renderBookBody(defaultBookTemplate(book), output);
   const note = { path: 'Book.md', body, frontmatter: output.properties };
@@ -137,6 +138,16 @@ void test('default YAML duplicates displayed metadata but leaves description bod
   assert.equal(action.kind, 'unchanged');
   assert.equal(body.match(/## HardCover book info/g)?.length, 1);
   assert.ok(!body.includes('### Description'));
+  assert.ok(!body.includes('Starred'));
+  assert.equal(output.fields.hardcover_starred, book.starred ? 'Yes' : 'No');
+  // Saved layouts retain the previous implicit YAML default and explicit aliases.
+  const saved = structuredClone(DEFAULT_METADATA_LAYOUT);
+  delete saved.hardcover_starred;
+  assert.equal(bookOutput(book, DEFAULT_FIELDS, resolveLayout(saved, DEFAULT_FIELDS)).properties.hardcover_starred, book.starred);
+  saved.hardcover_starred = { placement: 'both', name: 'my_starred' };
+  const explicit = bookOutput(book, DEFAULT_FIELDS, resolveLayout(saved, DEFAULT_FIELDS));
+  assert.equal(explicit.properties.my_starred, book.starred);
+  assert.ok(renderBookBody('', explicit).includes('Starred'));
 });
 
 void test('the built-in book template omits absent subtitles and keeps empty field slots for later metadata', () => {

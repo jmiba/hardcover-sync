@@ -21,6 +21,7 @@ import { canPublishReviews, HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId, 
 import { HardcoverSettings } from './settings.ts';
 import { confirmReview, planReviewImport, reviewDraft, reviewIdentity } from './review.ts';
 import { ReviewPreviewModal } from './review-modal.ts';
+import { SyncPreviewModal } from './sync-preview.ts';
 import { formatPerformanceReports, SyncPerformance } from './performance.ts';
 import type { SyncPerformanceReport } from './performance.ts';
 import type { CatalogCacheData } from './catalog-cache.ts';
@@ -456,11 +457,9 @@ export default class HardcoverSync extends Plugin {
           if (plan.kind === 'conflict') reviews.push(`${action.path}: ${plan.reason}`);
         }
         outcome = 'success';
-        if (!showPerformance) new ReportModal(this.app, 'Sync preview', [
-          ...actions.filter(a => a.kind !== 'unchanged').map(a => `${a.kind}: ${a.path} — ${a.reason ?? a.book.title}`),
-          ...skipped, ...reviews,
-          `Refresh reading lists: ${dashboardPath}`, 'Preview only: no notes were changed.'
-        ]).open(); this.status.setText('Hardcover: preview ready'); return;
+        if (!showPerformance) new SyncPreviewModal(this.app, actions, skipped, reviews, folder,
+          [...new Set([settings.fields.id, settings.fields.url, ...(urlKey ? [urlKey] : [])])]).open();
+        this.status.setText('Hardcover: preview ready'); return;
       }
       let created = 0, updated = 0;
       let reviewsImported = 0;

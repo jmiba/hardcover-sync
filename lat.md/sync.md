@@ -18,9 +18,17 @@ The sync changes managed YAML and marked body sections. Previously imported high
 
 [[src/book-layout.ts#bookOutput]] writes the book ID in YAML and places each optional field in YAML, in a marked body section, in both, or only at explicit placeholders.
 
-[[src/book-layout.ts#DEFAULT_METADATA_LAYOUT]] places the subtitle at placeholders only and the description only in the body; authors, cover, and genres use both YAML and body blocks. Other fields default to YAML. Saved layouts, including their custom names, are kept on upgrade.
+[[src/book-layout.ts#DEFAULT_METADATA_LAYOUT]] places subtitle and starred at placeholders only and the description only in the body; authors, cover, and genres use both YAML and body blocks. Other fields default to YAML. Saved layouts, including their custom names and legacy implicit YAML placements, are kept on upgrade. The API's starred flag remains available explicitly, but its current interface meaning is unverified.
 
 YAML names can be customized. Saved managed names allow later renaming or removal without guessing from unrelated properties. Existing vaults start from the legacy names. A shared placeholder sets where the book info section appears. Sync reports malformed marker pairs as conflicts.
+
+## Sync preview
+
+[[src/sync-preview.ts#SyncPreviewModal]] shows complete book metadata totals and bounded samples so the full library plan can be reviewed without a long initial list.
+
+Creates, updates, unchanged records, and conflicts are counted before display limits. Conflicts appear first with their paths and reasons. Each nonempty group shows up to five entries and a native disclosure loads all remaining entries once when expanded. Review changes and issues, and skipped invalid YAML notes, use separate groups; review imports are excluded from metadata totals and can affect otherwise unchanged notes.
+
+[[src/main.ts#HardcoverSync#sync]] supplies the complete plan, destination and identity property names. Preview validates the reading-list destination and shows its refresh separately, while leaving notes, account binding, managed keys, review baselines, and persisted catalog cache untouched. Expanding groups performs no vault or network operations.
 
 ## Field placeholders
 

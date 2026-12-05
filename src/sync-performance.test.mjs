@@ -22,15 +22,19 @@ function host({ failCreate = false } = {}) {
   add('Excluded/Skip.md', 'Excluded prose');
   add('Templates/Book.md', '## My notes\n');
   class Element {
-    createEl() { return new Element(); }
-    createDiv() { return new Element(); }
-    setText() {}
-    addEventListener() {}
-    empty() {}
+    constructor(tag = 'div', options = {}) {
+      this.tag = tag; this.text = options.text ?? ''; this.children = []; this.listeners = {}; this.open = false;
+    }
+    createEl(tag, options) { const child = new Element(tag, options); this.children.push(child); return child; }
+    createDiv(options) { return this.createEl('div', options); }
+    setText(text) { this.text = text; }
+    addEventListener(event, callback) { this.listeners[event] = callback; }
+    empty() { this.children = []; this.text = ''; }
+    nodes(tag) { return [this, ...this.children.flatMap(child => child.nodes())].filter(node => !tag || node.tag === tag); }
   }
   class Modal {
     contentEl = new Element();
-    setTitle() {}
+    setTitle(title) { this.title = title; }
     open() { modals.push(this); this.onOpen(); }
     close() { this.onClose(); }
   }
@@ -105,8 +109,96 @@ function host({ failCreate = false } = {}) {
   plugin.state.settings.excludedFolders = ['Excluded'];
   plugin.state.settings.templatePath = 'Templates/Book.md';
   plugin.status = { setText() {} };
-  return { plugin, files, modals, buttons, notices, failures, hooks, catalogs, rows, saved: () => saved, counts: () => ({ writes, saves, requests }) };
+  return { plugin, files, modals, buttons, notices, failures, hooks, catalogs, rows, add, saved: () => saved, counts: () => ({ writes, saves, requests }) };
 }
+
+// @lat: [[lat.md/development#Development#Validation#Sync preview tests]]
+test('preview totals cover the complete plan; samples expand to every change and conflict without writes', async () => {
+  const h = host();
+  await h.plugin.sync(false);
+  assert.ok(!h.files.get('Books/Private book (20).md').text.includes('hardcover_starred'));
+  h.rows[0].rating = 4;
+  for (let id = 30; id < 42; id++) {
+    h.rows.push({ ...h.rows[1], id: id - 27, book_id: id });
+    h.catalogs.push({ ...h.catalogs[0], id, title: `Book ${id}`, slug: `book-${id}` });
+    if (id >= 36) {
+      for (const suffix of ['a', 'b']) h.add(`Moved/${id}-${suffix}.md`, `---\n{"hardcover_id":${id}}\n---\nKeep this note`);
+    }
+  }
+  h.add('Broken.md', '---\ninvalid YAML for the synthetic parser\n---\nPersonal text');
+  const state = JSON.stringify(h.plugin.state), files = JSON.stringify([...h.files]), before = h.counts();
+  await h.plugin.sync(true);
+  const modal = h.modals.at(-1), root = modal.contentEl;
+  assert.equal(modal.title, 'Sync preview');
+  assert.deepEqual(root.nodes('dt').map((node, index) => [node.text, root.nodes('dd')[index].text]),
+    [['Creates', '6'], ['Updates', '1'], ['Unchanged', '1'], ['Conflicts', '6']]);
+  assert.ok(root.nodes('p').some(node => node.text === 'New book folder: Books'));
+  assert.ok(root.nodes('p').some(node => node.text.includes('hardcover_id, hardcover_url')));
+  assert.equal(root.nodes('li').filter(node => node.text.includes('Multiple notes have this book ID or URL.')).length, 5);
+  assert.equal(root.nodes('li').filter(node => /^(create|update):/.test(node.text)).length, 5);
+  for (const details of root.nodes('details')) {
+    assert.match(details.children[0].text, /^Show remaining/);
+    details.open = true; details.listeners.toggle();
+    const count = root.nodes('li').length;
+    details.open = false; details.listeners.toggle();
+    details.open = true; details.listeners.toggle();
+    assert.equal(root.nodes('li').length, count);
+  }
+  const lines = root.nodes('li').map(node => node.text);
+  for (let id = 36; id < 42; id++) assert.ok(lines.includes(`Books/Book ${id} (${id}).md — Multiple notes have this book ID or URL.`));
+  assert.equal(lines.filter(line => /^(create|update):/.test(line)).length, 7);
+  assert.ok(lines.includes('Skipped invalid YAML: Broken.md'));
+  assert.ok(root.nodes('p').some(node => node.text === 'Refresh reading lists: Books/Reading lists.md'));
+  assert.equal(h.counts().writes, before.writes);
+  assert.equal(h.counts().saves, before.saves);
+  assert.equal(JSON.stringify(h.plugin.state), state);
+  assert.equal(JSON.stringify([...h.files]), files);
+  await h.plugin.sync(false);
+  const applied = h.plugin.performanceReports.at(-1);
+  assert.equal(applied.counts.created, 6);
+  assert.equal(applied.counts.updated, 1);
+  assert.equal(applied.counts.conflicts, 6);
+  modal.close();
+  assert.equal(root.children.length, 0);
+});
+
+test('preview handles empty and unchanged libraries without samples and keeps reading-list work visible', async () => {
+  for (const empty of [true, false]) {
+    const h = host();
+    if (empty) h.rows.length = 0;
+    else await h.plugin.sync(false);
+    const before = h.counts();
+    await h.plugin.sync(true);
+    const root = h.modals.at(-1).contentEl;
+    assert.deepEqual(root.nodes('dd').map(node => node.text), ['0', '0', empty ? '0' : '2', '0']);
+    assert.equal(root.nodes('details').length, 0);
+    assert.ok(root.nodes('p').some(node => node.text === 'No creates or metadata updates planned.'));
+    assert.ok(root.nodes('p').some(node => node.text.startsWith('Refresh reading lists:')));
+    assert.equal(h.counts().writes, before.writes);
+    assert.equal(h.counts().saves, before.saves);
+  }
+});
+
+test('preview retains review conflicts separately from metadata totals and preserves local writing', async () => {
+  const h = host();
+  h.plugin.config.reviewImport = true;
+  for (const row of h.rows) { row.has_review = true; row.review_markdown = 'Original review'; }
+  await h.plugin.sync(false);
+  const entry = h.files.get('Books/Private book (20).md');
+  entry.text = entry.text.replace('Original review', 'My local edit');
+  h.rows[0].review_markdown = 'Remote edit';
+  const before = h.counts(), state = JSON.stringify(h.plugin.state), text = entry.text;
+  await h.plugin.sync(true);
+  const root = h.modals.at(-1).contentEl;
+  assert.deepEqual(root.nodes('dd').map(node => node.text), ['0', '0', '2', '0']);
+  assert.ok(root.nodes('h3').some(node => node.text === 'Review changes and issues (1)'));
+  assert.ok(root.nodes('li').some(node => node.text.startsWith('Books/Private book (20).md:')));
+  assert.ok(root.nodes('p').some(node => node.text.includes('separate from the metadata totals')));
+  assert.equal(entry.text, text);
+  assert.equal(JSON.stringify(h.plugin.state), state);
+  assert.equal(h.counts().writes, before.writes);
+  assert.equal(h.counts().saves, before.saves);
+});
 
 // @lat: [[lat.md/development#Development#Validation#Review heading integration tests]]
 test('real sync uses a custom heading for built-in notes and preserves legacy headings in custom templates', async () => {
