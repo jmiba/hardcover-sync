@@ -1,6 +1,6 @@
 # Community submission assessment
 
-Version 0.6.0 adds complete metadata totals and expandable samples to sync preview, and defaults Starred to Placeholder only for new configurations. It retains selected-edition metadata, configurable review headings, catalog caching, local performance reports, searchable settings, and GitHub build attestations.
+Version 0.6.1 hides Starred from the metadata mapping list and settings search while preserving saved mappings. It retains the complete preview totals and expandable samples introduced in 0.6.0, selected-edition metadata, configurable review headings, catalog caching, local performance reports, searchable settings, and GitHub build attestations.
 
 ## Submission details
 
@@ -11,11 +11,11 @@ Version 0.6.0 adds complete metadata totals and expandable samples to sync previ
 | Plugin ID | `hardcover-sync` |
 | Name | Hardcover Sync |
 | Description | Sync reading lists, ratings, and progress from Hardcover. |
-| Version | `0.6.0` |
+| Version | `0.6.1` |
 | Minimum Obsidian version | `1.11.5` |
 | Platforms | Desktop and mobile |
 | License | MIT |
-| Release | [0.6.0](https://github.com/jmiba/hardcover-sync/releases/tag/0.6.0) |
+| Release | [0.6.1](https://github.com/jmiba/hardcover-sync/releases/tag/0.6.1) |
 | Icon available in repository | `assets/hardcover-sync-icon.png` |
 | Support | [GitHub issues](https://github.com/jmiba/hardcover-sync/issues) |
 
@@ -99,6 +99,14 @@ The completed 0.5.0 checks do not establish live acceptance of the new preview. 
 - [x] Inspect desktop and mobile preview layouts and expand the remaining conflicts in a browser harness.
 - [ ] Record a live-account check of the new preview in Obsidian, including expansion to all conflicts, and confirm Starred's initial placement in a fresh configuration.
 - [ ] Review the Community directory scorecard after it updates to 0.6.0; the verified Passed result above covers 0.5.0.
+
+## 0.6.1 validation
+
+Version 0.6.1 hides Starred from the metadata mapping list and settings search on both supported settings hosts. Existing saved mappings and explicit placeholders remain supported. Version 0.6.0 only changed the initial placement. See [the patch release notes](releases/0.6.1.md).
+
+Local validation passes all 69 tests, lint, TypeScript compilation, production build, release packaging checks, and Lat validation. Settings tests verify absence from both hosts and search definitions, retention of saved custom names and placements, and no settings saves caused by rendering or refreshing the screens. The recorded live checks above remain scoped to their tested versions; Android-specific verification remains unrecorded.
+
+- [ ] Inspect the Community directory scorecard for 0.6.1 after it picks up this release; earlier scorecard results do not establish this version's outcome.
 
 ## Submission route
 

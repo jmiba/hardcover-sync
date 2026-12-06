@@ -24,6 +24,8 @@ Synthetic fixtures are imported only by tests. The production plugin always read
 
 [[src/settings.test.mjs]] verifies that modern and legacy hosts expose the same controls, search definitions do not read the vault or create DOM, metadata changes preserve other mapping values, and polling changes retain validation and scheduling.
 
+Both settings hosts and search definitions omit Starred while retaining saved placements and custom names without triggering a save. Other metadata controls remain available.
+
 ### Review heading tests
 
 [[src/review.test.ts]] verifies custom review headings, legacy compatibility, and consistent section boundaries for import and publishing.

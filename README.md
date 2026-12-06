@@ -79,7 +79,7 @@ If the existing review changes after preview, the command shows the latest versi
 
 New notes use the title, an optional subtitle, authors, cover, description, and genres, followed by **My review** and **My notes**. Keep the text you want to review under **My review** and your other writing under **My notes**.
 
-By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, reading details, and other book information. Subtitle and Starred default to **Placeholder only**, so they are omitted from Properties unless you choose another placement. The API exposes Starred, but its purpose in the current Hardcover interface is unverified. Existing saved layouts are preserved on update; to hide Starred in an existing configuration, choose **Book metadata → Starred → Placeholder only**.
+By default, the description appears only in the note body. Authors, cover, and genres also appear in the note’s Properties, along with the title, reading details, and other book information. Subtitle defaults to **Placeholder only**, so it is omitted from Properties unless you choose another placement. Starred is hidden from the metadata mapping list and settings search because its purpose in the current Hardcover interface is unverified. New configurations omit it from Properties and the automatic metadata section; explicit placeholders and existing saved mappings continue to work. Existing saved layouts are preserved on update.
 
 Sync refreshes the imported properties and marked text blocks. It preserves your personal writing, unrelated properties, filenames, and folder locations. The title and subtitle headings are set when a note is created; later syncs preserve those headings.
 

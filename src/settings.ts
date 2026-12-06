@@ -197,7 +197,8 @@ export class HardcoverSettings extends PluginSettingTab {
             if (Number.isFinite(n) && n >= 5) { settings.intervalMinutes = n; this.plugin.schedule(); this.save(); }
           })); } }
       ],
-      metadata: (Object.keys(BOOK_FIELDS) as BookField[]).map(field => ({
+      // Starred's purpose in Hardcover's interface is unverified. Keep legacy mappings without offering the field.
+      metadata: (Object.keys(BOOK_FIELDS) as BookField[]).filter(field => field !== 'hardcover_starred').map(field => ({
         name: BOOK_FIELDS[field], desc: `<!-- hardcover-sync:field ${field} -->`, aliases: [field, BOOK_FIELDS[field] + ' YAML property name'],
         render: setting => {
           const current = settings.metadataLayout[field] ?? { placement: 'yaml' as const };

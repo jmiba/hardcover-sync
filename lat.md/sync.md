@@ -128,6 +128,8 @@ Loading saved state retains the account binding, settings, and managed metadata 
 
 Definitions include field IDs and connection aliases for search. Collecting them creates no DOM, reads no vault files, and makes no network requests. The refresh path uses Obsidian's API version check before calling the settings update API. Older hosts render the same rows through the display fallback. The minimum supported version remains 1.11.5.
 
+[[src/settings.ts#HardcoverSettings#rows]] omits Starred from metadata mappings and searchable definitions because its current Hardcover interface purpose is unverified. Rendering or refreshing either settings host leaves saved Starred placements and names untouched; explicit field placeholders remain supported.
+
 The connection and exclusions renderers reuse their child containers when Obsidian refreshes an existing row. A review toggle refreshes the connection text without appending another copy of the controls.
 
 ## Review publishing

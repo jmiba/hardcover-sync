@@ -105,6 +105,7 @@ test('settings definitions are cheap to index and expose connection and per-fiel
   const metadata = definitions.find(item => item.heading === 'Book metadata');
   assert.ok(metadata.items.find(item => item.name === 'Genres').aliases.includes('hardcover_genres'));
   assert.ok(metadata.items.find(item => item.name === 'Description').aliases.includes('Description YAML property name'));
+  assert.ok(!metadata.items.some(item => item.name === 'Starred' || item.aliases?.includes('hardcover_starred')));
 });
 
 // @lat: [[lat.md/development#Development#Validation#Review heading settings tests]]
@@ -128,9 +129,13 @@ test('review heading settings persist valid text and retain the last valid headi
 
 test('legacy and modern settings render the same controls and use the correct refresh API', () => {
   const h = host();
+  const savedStarred = { placement: 'both', name: 'legacy_starred' };
+  h.plugin.config.metadataLayout.hardcover_starred = savedStarred;
   h.tab.display();
+  assert.ok(!h.rows.some(row => row.name === 'Starred'));
   const legacy = h.rows.filter(row => row.name !== 'Book metadata').map(row => [row.name, row.controls.length]);
   h.modernRender();
+  assert.ok(!h.rows.some(row => row.name === 'Starred'));
   const modern = h.rows.filter(row => !['Book metadata', 'Field placement'].includes(row.name)).map(row => [row.name, row.controls.length]);
   assert.deepEqual(modern, legacy);
   h.tab.refreshIfOpen();
@@ -138,6 +143,9 @@ test('legacy and modern settings render the same controls and use the correct re
   h.enableModern();
   h.tab.refreshIfOpen();
   assert.equal(h.counts().updates, 1);
+  assert.equal(h.plugin.config.metadataLayout.hardcover_starred, savedStarred);
+  assert.deepEqual(savedStarred, { placement: 'both', name: 'legacy_starred' });
+  assert.equal(h.counts().saves, 0);
 });
 
 test('repeated review toggles refresh the connection and exclusions in place on reused settings rows', () => {
