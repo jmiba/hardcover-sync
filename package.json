@@ -1,6 +1,6 @@
 {
   "name": "hardcover-sync",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "dev": "node esbuild.config.mjs --watch",
     "dev:vault": "npm run build && node scripts/dev-vault.mjs",
     "dev:open": "node scripts/dev-vault.mjs --open",
-    "test": "node --experimental-strip-types --test src/core.test.ts src/api.test.ts src/oauth.test.ts src/review.test.ts src/settings.test.mjs src/performance.test.ts src/sync-performance.test.mjs src/catalog-cache.test.ts",
+    "test": "node --experimental-strip-types --test src/core.test.ts src/api.test.ts src/oauth.test.ts src/review.test.ts src/settings.test.mjs src/performance.test.ts src/sync-performance.test.mjs src/catalog-cache.test.ts src/reading-sync.test.ts",
     "lint": "eslint .",
     "check": "node --check scripts/dev-vault.mjs && node --check esbuild.config.mjs && node --check scripts/verify-release.mjs && npm run lint && npm test && npm run build && node scripts/verify-release.mjs && lat check"
   },

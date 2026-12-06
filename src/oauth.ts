@@ -63,11 +63,12 @@ export class HardcoverOAuth {
     this.now = now;
   }
 
-  async begin(clientId: string, reviewPublishing = false): Promise<string> {
+  async begin(clientId: string, reviewPublishing = false, readingWriteback = false): Promise<string> {
     if (!/^[A-Za-z0-9._~-]+$/.test(clientId)) {
       throw new Error('The custom Hardcover client ID is invalid. Clear it in Advanced OAuth settings to use the built-in app.');
     }
-    const scopes = reviewPublishing ? [...OAUTH_SCOPES, ...REVIEW_SCOPES] : OAUTH_SCOPES;
+    const scopes = reviewPublishing ? [...OAUTH_SCOPES, ...REVIEW_SCOPES]
+      : readingWriteback ? [...OAUTH_SCOPES, 'write:library'] : OAUTH_SCOPES;
     const pending = { clientId, verifier: randomValue(), state: randomValue(), expiresAt: this.now() + 600_000, scopes };
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pending.verifier));
     this.pending = pending;

@@ -122,3 +122,8 @@
   font-family: var(--font-monospace);
   white-space: pre;
 }
+
+.hardcover-sync-reading-conflicts { max-height: 55vh; overflow: auto; overflow-wrap: anywhere; }
+.hardcover-sync-reading-conflicts .setting-item { flex-wrap: wrap; gap: var(--size-4-2); }
+.hardcover-sync-reading-conflicts .setting-item-info { min-width: 0; }
+.hardcover-sync-reading-conflicts .setting-item-control { flex-wrap: wrap; }

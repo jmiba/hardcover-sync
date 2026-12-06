@@ -7,7 +7,7 @@ import type { SyncContext } from './performance.ts';
 const context: SyncContext = { mode: 'preview', version: 'test', platform: 'desktop', boundBeforeRun: false,
   reviewImport: false, template: 'builtin' };
 const row = { id: 10, book_id: 20, edition_id: null, edition: null, status_id: 3, rating: null, starred: false,
-  first_started_reading_date: null, last_read_date: null, user_book_reads: [] };
+  first_started_reading_date: null, last_read_date: null, open_reads: [], user_book_reads: [] };
 const catalog = { id: 20, title: 'Private title', slug: 'private-title', contributions: [] };
 
 // @lat: [[lat.md/development#Development#Validation#Performance measurement tests]]

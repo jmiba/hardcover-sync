@@ -92,6 +92,80 @@ Coverage includes absent and unavailable editions, blank fields, unusable covers
 
 Preview leaves notes and cache untouched. Apply updates managed YAML and body fields in the existing file while preserving headings, personal text, reviews and baselines. Repeat sync writes nothing; clearing the selection restores book values without creating a duplicate note or making catalog requests.
 
+### Reading field planning tests
+
+[[src/reading-sync.test.ts]] verifies three-way field decisions, initial reconciliation, input validation, mapping identity, stale choices and uncertain upload protection.
+
+Coverage distinguishes explicit rating clearing from removed properties, checks renamed YAML sources, and invalidates baselines across entry, note or property changes.
+
+### Reading field API tests
+
+[[src/reading-sync.test.ts]] verifies account-scoped targets, narrowly selected mutation fields, response validation, cancellation and send-once failure behavior.
+
+Malformed mutation responses cannot confirm uploads. Invalid local changes and cancelled operations never reach the mutation endpoint.
+
+### Reading field settings tests
+
+[[src/settings.test.mjs]] verifies one sync-back control for rating, status, progress and reading dates on modern and legacy settings hosts.
+
+The switch defaults off, enables or disables all five fields together, and exposes the same behavior on both supported host APIs. Legacy partial selections remain unchanged and are explained until the switch is changed.
+
+### Reading field OAuth tests
+
+[[src/oauth.test.ts]] verifies that enabling reading write-back requests library write access without requiring review write permission.
+
+Read-only sign-in remains the default; enabling review publishing additionally requests its existing scopes.
+
+### Bidirectional integration tests
+
+[[src/sync-performance.test.mjs]] exercises actual sync, preview, conflict choices and failure recovery against an in-memory vault and mutable remote library.
+
+Coverage includes manual and polling uploads, independent import-only fields, remote downloads, repeat stability, explicit clearing, initial and divergent conflicts, removed properties, unsupported layouts, lost responses across state reloads, changed inputs and failed intent saves. Preview preserves notes, persisted state and remote records.
+
+A Keep Hardcover choice is consumed by its successful download; later local rating and status edits upload normally after a saved-state reload, without another conflict or persistent remote preference.
+
+### Conflict dialog interaction tests
+
+[[src/sync-performance.test.mjs]] checks conflict-button feedback, final-choice closure, explicit dismissal, retry after save failure and replacement of prior sync dialogs.
+
+Delayed saves verify opposite choices cannot be submitted concurrently and late completions leave dismissed dialogs closed. Combined reports show other issues without stacking a second modal. Choosing values does not publish to Hardcover.
+
+### Reading session planning tests
+
+[[src/reading-sync.test.ts]] validates session field inputs and prevents invalid page counts, calendar dates, reversed date ranges and progress beyond the session edition's total.
+
+Coverage includes explicit null clearing, valid leap days and independently mapped session fields.
+
+### Reading session API tests
+
+[[src/reading-sync.test.ts]] checks current-session selection, narrowly scoped session mutations and consistent session and edition identities.
+
+The single open read takes precedence over a newer historical read. Foreign entry or edition identities, malformed dates, ambiguous open reads, lost responses and inconsistent mutation echoes cannot confirm a write. Each uncertain mutation is sent once.
+
+### Reading session integration tests
+
+[[src/sync-performance.test.mjs]] exercises opted-in page progress and start/finish dates through actual preview, sync, conflict choices and saved-state reloads.
+
+Tests cover current versus aggregate dates, independent opt-in, untouched and edited reread switches, edition changes, stale choices, missing or ambiguous sessions, completed reads, audio formats, date clearing, invalid input, lost responses and target changes before send. Status side effects are simulated to verify deferral and partial success; a subsequent remote status change imports normally. These tests do not establish live Hardcover side effects.
+
+### Reading field preview totals tests
+
+[[src/sync-performance.test.mjs]] verifies that preview counts field-conflicted books and upload-only updates across the complete plan before sampling.
+
+Multiple field conflicts on one book and overlapping note-level conflicts count each book once. Separate field totals count every conflict. Expansion exposes all entries while notes, remote records, persisted state and baselines remain unchanged.
+
+### Paired reading date tests
+
+[[src/sync-performance.test.mjs]] verifies reread imports pair the selected session's own start and finish dates with sync-back off, on, or partially enabled.
+
+A new open reread clears the previous session's finish date, missing dates never borrow aggregate values, and ambiguous sessions preserve import-only notes. The older aggregate-date fixture models Der Stechlin's 2019 first start and 2025 last finish separately from its selected 2025 session dates.
+
+### Unified sync-back tests
+
+[[src/sync-performance.test.mjs]] verifies the single switch changes every field selection together and resets only baselines whose selection changed.
+
+Existing enabled-field baselines survive enabling the remaining fields; disabling all clears them so re-enabling requires safe initial reconciliation.
+
 ## Navigation
 
 Lat.md documents implemented behaviour in [[lat.md/lat.md]]. CodeGraph indexes source symbols; use it before searching or reading code to locate implementation and callers.

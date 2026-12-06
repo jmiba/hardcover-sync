@@ -128,3 +128,14 @@ void test('the Hardcover client retries a rejected OAuth bearer once', async () 
   assert.deepEqual(rejected, [undefined, 'original']);
   assert.deepEqual(authorization, ['Bearer original', 'Bearer replacement']);
 });
+
+// @lat: [[lat.md/development#Development#Validation#Reading field OAuth tests]]
+void test('reading write-back requests library write access without requesting review write access', async () => {
+  const oauth = new HardcoverOAuth(async () => ({ status: 200, json: tokens }), () => null, () => {});
+  const readOnly = new URL(await oauth.begin('app-id'));
+  assert.equal(readOnly.searchParams.get('scope')?.includes('write:'), false);
+  const reading = new URL(await oauth.begin('app-id', false, true));
+  assert.equal(reading.searchParams.get('scope'), 'read:me:content read:library read:catalog:data write:library');
+  const reviews = new URL(await oauth.begin('app-id', true, true));
+  assert.equal(reviews.searchParams.get('scope'), 'read:me:content read:library read:catalog:data write:library write:reviews');
+});

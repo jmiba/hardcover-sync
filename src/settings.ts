@@ -5,6 +5,7 @@ import { isInFolder } from './core.ts';
 import { BOOK_FIELDS, legacyProperty } from './book-layout.ts';
 import type { BookField, Placement } from './book-layout.ts';
 import { DEFAULT_REVIEW_HEADING, reviewHeadingText } from './review-heading.ts';
+import { READING_FIELDS, READING_LABELS, READING_MAPPING } from './reading-sync.ts';
 
 interface SettingsRow {
   name: string;
@@ -60,9 +61,13 @@ export class HardcoverSettings extends PluginSettingTab {
         return;
       }
       const connected = this.plugin.hardcoverConnected;
+      const readingWriteback = READING_FIELDS.some(field => settings.readingWriteback?.[field] === true);
       const connection = connected ? 'Connected on this device' : settings.reviewPublishing
-        ? 'Approve library and review access in your browser' : 'Approve read access in your browser';
+        ? 'Approve library and review access in your browser' : readingWriteback
+          ? 'Approve library write access in your browser' : 'Approve read access in your browser';
       new Setting(options).setName(connection)
+        .setDesc(connected && readingWriteback && !this.plugin.hardcoverReadingAuthorized
+          ? 'Disconnect and reconnect to approve reading field write-back.' : '')
         .addButton(button => button.setButtonText(connected ? 'Disconnect' : 'Connect').onClick(() => {
           if (connected) void this.plugin.disconnectHardcover().then(() => this.refreshIfOpen());
           else void this.plugin.startHardcoverSignIn();
@@ -130,8 +135,20 @@ export class HardcoverSettings extends PluginSettingTab {
 
   private rows(): { general: SettingsRow[]; metadata: SettingsRow[] } {
     const settings = this.plugin.config;
+    const enabled = READING_FIELDS.filter(field => settings.readingWriteback?.[field] === true);
+    const legacy = enabled.length > 0 && enabled.length < READING_FIELDS.length
+      ? ` Your saved selection covers ${enabled.map(field => READING_LABELS[field]).join(', ')}. Turn this off and on to include all five fields.` : '';
     return {
       general: [
+        {
+          name: 'Sync back to Hardcover',
+          desc: 'Off by default. Send edits to rating, status, page progress, date started and date finished during manual sync and polling. Edit mapped YAML properties. Library write access is required; conflicts need a choice.' + legacy,
+          aliases: ['Write-back', 'Bidirectional sync', ...Object.values(READING_MAPPING)],
+          render: (setting: Setting) => { setting.addToggle(control => control.setValue(enabled.length > 0).onChange(value => {
+            this.plugin.setSyncBack(value);
+            this.save(); this.refreshIfOpen();
+          })); }
+        },
         { name: 'Hardcover connection', aliases: ['Sign in', 'Connect', 'Disconnect', 'Hardcover token', 'Personal API token', 'Custom OAuth client ID'],
           render: setting => this.connection(setting) },
         { name: 'Import reviews', desc: 'Copy your Hardcover reviews into review sections during sync. Local edits are preserved.',
@@ -199,7 +216,8 @@ export class HardcoverSettings extends PluginSettingTab {
       ],
       // Starred's purpose in Hardcover's interface is unverified. Keep legacy mappings without offering the field.
       metadata: (Object.keys(BOOK_FIELDS) as BookField[]).filter(field => field !== 'hardcover_starred').map(field => ({
-        name: BOOK_FIELDS[field], desc: `<!-- hardcover-sync:field ${field} -->`, aliases: [field, BOOK_FIELDS[field] + ' YAML property name'],
+        name: BOOK_FIELDS[field], desc: `<!-- hardcover-sync:field ${field} -->`,
+        aliases: [field, BOOK_FIELDS[field] + ' YAML property name'],
         render: setting => {
           const current = settings.metadataLayout[field] ?? { placement: 'yaml' as const };
           setting.addDropdown(control => control.addOption('yaml', 'YAML').addOption('body', 'Note body')

@@ -17,7 +17,7 @@ import type { LayoutSettings, ManagedKeys } from './book-layout.ts';
 import { TemplateBookContext } from './template-book.ts';
 import type { TemplateBook, TemplateFiles } from './template-book.ts';
 import { hideSyncMarkers } from './preview-markers.ts';
-import { canPublishReviews, HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId, REVIEW_SCOPES } from './oauth.ts';
+import { canPublishReviews, HardcoverOAuth, OAUTH_ACTION, resolveOAuthClientId } from './oauth.ts';
 import { HardcoverSettings } from './settings.ts';
 import { confirmReview, planReviewImport, reviewDraft, reviewIdentity } from './review.ts';
 import { ReviewPreviewModal } from './review-modal.ts';
@@ -26,6 +26,10 @@ import { formatPerformanceReports, SyncPerformance } from './performance.ts';
 import type { SyncPerformanceReport } from './performance.ts';
 import type { CatalogCacheData } from './catalog-cache.ts';
 import { DEFAULT_REVIEW_HEADING, reviewHeadingText } from './review-heading.ts';
+import { DEFAULT_WRITEBACK, isSessionField, planReadingSync, READING_FIELDS, READING_LABELS, READING_MAPPING, readingLabel, sessionIdentity, setReadingValue } from './reading-sync.ts';
+import type { ReadingBaselines, ReadingField, ReadingPlan, ReadingWriteback } from './reading-sync.ts';
+import { ReadingConflictsModal } from './reading-modal.ts';
+import type { ReadingConflict } from './reading-modal.ts';
 
 interface Settings {
   tokenSecret: string; folder: string; polling: boolean; intervalMinutes: number;
@@ -34,18 +38,21 @@ interface Settings {
   templatePath: string; templateEngine: TemplateEngine;
   reviewPublishing: boolean; reviewImport: boolean; reviewHeading: string;
   metadataLayout: LayoutSettings; excludedFolders: string[];
+  readingWriteback: ReadingWriteback;
 }
 interface State {
   settings: Settings;
   userId: number | null;
   managedKeys: Record<string, ManagedKeys>;
   reviewBaselines: Record<string, string>;
+  readingBaselines: ReadingBaselines;
   catalogCache?: CatalogCacheData;
 }
 const DEFAULTS: Settings = {
   tokenSecret: 'hardcover-sync-token', folder: 'Books', polling: false, intervalMinutes: 30,
   authMethod: 'oauth', oauthClientId: '', oauthSecretId: '', reviewPublishing: false, reviewImport: false,
   reviewHeading: DEFAULT_REVIEW_HEADING,
+  readingWriteback: { ...DEFAULT_WRITEBACK },
   fields: DEFAULT_FIELDS,
   templatePath: '', templateEngine: 'markdown', metadataLayout: DEFAULT_METADATA_LAYOUT, excludedFolders: []
 };
@@ -97,14 +104,16 @@ class PerformanceReportModal extends Modal {
 }
 
 class HardcoverSignInModal extends Modal {
-  constructor(app: App, private readonly url: string, private readonly reviewPublishing: boolean) { super(app); }
+  constructor(app: App, private readonly url: string, private readonly reviewPublishing: boolean,
+    private readonly readingWriteback = false) { super(app); }
 
   onOpen(): void {
     this.setTitle('Connect to Hardcover');
     this.contentEl.createEl('p', {
       text: this.reviewPublishing
         ? 'Open Hardcover in your browser, approve library and review access, and return to this vault.'
-        : 'Open Hardcover in your browser, approve read access, and allow the browser to return to this vault.'
+        : this.readingWriteback ? 'Open Hardcover in your browser, approve library write access, and return to this vault.'
+          : 'Open Hardcover in your browser, approve read access, and allow the browser to return to this vault.'
     });
     const actions = this.contentEl.createDiv({ cls: 'hardcover-sync-sign-in-actions' });
     actions.createEl('a', {
@@ -154,8 +163,9 @@ export default class HardcoverSync extends Plugin {
   private settingsTab?: HardcoverSettings;
   private signInModal?: HardcoverSignInModal;
   private reviewModal?: ReviewPreviewModal;
-  state: State = { settings: { ...DEFAULTS, fields: { ...DEFAULT_FIELDS }, metadataLayout: structuredClone(DEFAULT_METADATA_LAYOUT) },
-    userId: null, managedKeys: {}, reviewBaselines: {} };
+  private syncModal?: Modal;
+  state: State = { settings: { ...DEFAULTS, readingWriteback: { ...DEFAULTS.readingWriteback }, fields: { ...DEFAULT_FIELDS }, metadataLayout: structuredClone(DEFAULT_METADATA_LAYOUT) },
+    userId: null, managedKeys: {}, reviewBaselines: {}, readingBaselines: {} };
   private busy = false;
   private stopping = false;
   private timer: number | undefined;
@@ -173,9 +183,10 @@ export default class HardcoverSync extends Plugin {
       const saved = Object.fromEntries(Object.entries(raw.settings ?? {}).filter(([key]) =>
         Object.hasOwn(DEFAULTS, key))) as Partial<Settings>;
       // Load only active settings and state; retired integrations are dropped on the next save.
-      this.state = { userId: raw.userId ?? null, managedKeys: raw.managedKeys ?? {}, reviewBaselines: raw.reviewBaselines ?? {}, catalogCache: raw.catalogCache, settings: {
+      this.state = { userId: raw.userId ?? null, managedKeys: raw.managedKeys ?? {}, reviewBaselines: raw.reviewBaselines ?? {}, readingBaselines: raw.readingBaselines ?? {}, catalogCache: raw.catalogCache, settings: {
         ...DEFAULTS, ...saved, authMethod: saved?.authMethod ?? (saved?.tokenSecret ? 'token' : 'oauth'),
         fields: { ...DEFAULT_FIELDS, ...saved?.fields },
+        readingWriteback: Object.fromEntries(READING_FIELDS.map(field => [field, saved.readingWriteback?.[field] === true])),
         metadataLayout: structuredClone(saved.metadataLayout ?? DEFAULT_METADATA_LAYOUT)
       } };
     }
@@ -212,12 +223,25 @@ export default class HardcoverSync extends Plugin {
     this.oauth.cancel();
     this.signInModal?.close();
     this.reviewModal?.close();
+    this.syncModal?.close();
     if (this.timer !== undefined) window.clearInterval(this.timer);
   }
   async save(): Promise<void> {
     // Serialize settings saves with sync state writes; recover after a failed save.
     this.saving = this.saving.catch(() => undefined).then(() => this.saveData(this.state));
     return this.saving;
+  }
+  setReadingWriteback(field: ReadingField, enabled: boolean): void {
+    if (this.config.readingWriteback[field] === enabled) return;
+    this.config.readingWriteback[field] = enabled;
+    for (const [key, baseline] of Object.entries(this.state.readingBaselines)) {
+      delete baseline[field];
+      if (!Object.keys(baseline).length) delete this.state.readingBaselines[key];
+    }
+  }
+  // @lat: [[lat.md/sync#Reading integration#Sync-back control]]
+  setSyncBack(enabled: boolean): void {
+    for (const field of READING_FIELDS) this.setReadingWriteback(field, enabled);
   }
   schedule(): void {
     if (this.timer !== undefined) window.clearInterval(this.timer);
@@ -247,6 +271,7 @@ export default class HardcoverSync extends Plugin {
   }
   get hardcoverConnected(): boolean { return this.oauth.session() !== undefined; }
   get hardcoverReviewAuthorized(): boolean { return canPublishReviews(this.oauth.session()); }
+  get hardcoverReadingAuthorized(): boolean { return this.oauth.session()?.scopes?.includes('write:library') === true; }
   async startHardcoverSignIn(): Promise<void> {
     if (this.busy) { new Notice('Wait for the current Hardcover Sync operation to finish.'); return; }
     this.busy = true;
@@ -257,11 +282,12 @@ export default class HardcoverSync extends Plugin {
       }
       await this.save();
       const reviewPublishing = this.config.reviewPublishing === true;
-      const url = await this.oauth.begin(resolveOAuthClientId(this.config.oauthClientId), reviewPublishing);
+      const readingWriteback = READING_FIELDS.some(field => this.config.readingWriteback[field] === true);
+      const url = await this.oauth.begin(resolveOAuthClientId(this.config.oauthClientId), reviewPublishing, readingWriteback);
       this.assertRunning();
       if (Platform.isMobileApp) {
         this.signInModal?.close();
-        this.signInModal = new HardcoverSignInModal(this.app, url, reviewPublishing);
+        this.signInModal = new HardcoverSignInModal(this.app, url, reviewPublishing, readingWriteback);
         this.signInModal.open();
       } else {
         window.open(url, '_blank', 'noopener,noreferrer');
@@ -288,8 +314,10 @@ export default class HardcoverSync extends Plugin {
         if (this.state.userId !== null && this.state.userId !== userId) {
           throw new Error('This vault is already linked to another Hardcover account.');
         }
-        if (session.scopes?.some(scope => REVIEW_SCOPES.includes(scope)) && this.config.reviewPublishing !== true) {
-          throw new Error('Review publishing was disabled during sign-in. Connect again to approve read access.');
+        if ((session.scopes?.includes('write:reviews') && this.config.reviewPublishing !== true) ||
+          (session.scopes?.includes('write:library') && this.config.reviewPublishing !== true &&
+            !READING_FIELDS.some(field => this.config.readingWriteback[field] === true))) {
+          throw new Error('Write-back settings changed during sign-in. Connect again to approve the current permissions.');
         }
         this.oauth.remember(session);
       } catch (error) {
@@ -408,10 +436,12 @@ export default class HardcoverSync extends Plugin {
         throw new Error('Choose a book folder outside the excluded folders.');
       }
       const layout = resolveLayout(settings.metadataLayout, settings.fields);
+      const personalToken = settings.authMethod === 'token' ? this.secret(settings.tokenSecret) : undefined;
       const token = (rejected?: string): Promise<string> => this.oauth.accessToken(resolveOAuthClientId(settings.oauthClientId), rejected);
-      const library = await new HardcoverClient(
-        http, settings.authMethod === 'oauth' ? token : this.secret(settings.tokenSecret), undefined, performance
-      ).library(settings.reviewImport === true ? html => htmlToMarkdown(sanitizeHTMLToDom(html)) : undefined,
+      const client = new HardcoverClient(
+        http, personalToken ?? token, undefined, performance
+      );
+      const library = await client.library(settings.reviewImport === true ? html => htmlToMarkdown(sanitizeHTMLToDom(html)) : undefined,
         { catalogCache: this.state.catalogCache, refreshCatalog });
       this.assertRunning();
       if (this.state.userId !== null && library.userId !== this.state.userId)
@@ -426,7 +456,27 @@ export default class HardcoverSync extends Plugin {
       const managed = this.state.managedKeys[namespace] ?? {};
       const urlKey = layout.find(entry => entry.field === 'hardcover_url' && writesYaml(entry.placement))?.name;
       const matched = planSync(library.books, notes, folder, settings.fields, urlKey);
-      const actions = planBookLayout(matched, before, settings.fields, layout, managed);
+      const readingPlans = new Map<number, ReadingPlan>();
+      const readingLines: string[] = [], readingConflicts: ReadingConflict[] = [];
+      const prepared = matched.map(action => {
+        if (action.kind === 'conflict' || !action.path) return action;
+        const key = `${namespace}:${action.book.id}`;
+        const plan = planReadingSync(action.book, before.get(action.path), layout, settings.readingWriteback, this.state.readingBaselines[key]);
+        readingPlans.set(action.book.id, plan);
+        if (plan.blocked) return { ...action, kind: 'conflict' as const, reason: plan.blocked };
+        for (const change of plan.changes) {
+          if (change.direction === 'equal') continue;
+          const context = change.session ? `; session ${change.session.sessionId ?? 'none'}, edition ${change.session.editionId ?? 'none'}, started ${plan.book.readingSession?.started ?? 'empty'}, finished ${plan.book.readingSession?.finished ?? 'empty'}` : '';
+          readingLines.push(`${action.path}: ${READING_LABELS[change.field]} — ${change.direction}; Obsidian: ${readingLabel(change.field, change.local)}, Hardcover: ${readingLabel(change.field, change.remote)}${context}${change.reason ? '. ' + change.reason : ''}`);
+          if (change.direction === 'conflict') readingConflicts.push({ key, path: action.path, entryId: action.book.entryId!, change });
+        }
+        return { ...action, book: plan.book };
+      });
+      if (settings.authMethod === 'oauth' && !this.hardcoverReadingAuthorized &&
+        [...readingPlans.values()].some(plan => plan.changes.some(change => change.direction === 'upload'))) {
+        readingLines.push('Uploads require library write access. Disconnect and reconnect with the bidirectional fields enabled.');
+      }
+      const actions = planBookLayout(prepared, before, settings.fields, layout, managed);
       for (const action of actions) {
         if (action.kind === 'create') performance.counts.plannedCreates++;
         else if (action.kind === 'update') performance.counts.plannedUpdates++;
@@ -457,19 +507,92 @@ export default class HardcoverSync extends Plugin {
           if (plan.kind === 'conflict') reviews.push(`${action.path}: ${plan.reason}`);
         }
         outcome = 'success';
-        if (!showPerformance) new SyncPreviewModal(this.app, actions, skipped, reviews, folder,
-          [...new Set([settings.fields.id, settings.fields.url, ...(urlKey ? [urlKey] : [])])]).open();
+        if (!showPerformance) {
+          this.syncModal?.close();
+          this.syncModal = new SyncPreviewModal(this.app, actions, skipped, reviews, folder,
+            [...new Set([settings.fields.id, settings.fields.url, ...(urlKey ? [urlKey] : [])])], readingLines,
+            [...readingPlans].flatMap(([bookId, plan]) => plan.changes.map(change => ({ bookId, direction: change.direction }))));
+          this.syncModal.open();
+        }
         this.status.setText('Hardcover: preview ready'); return;
       }
       let created = 0, updated = 0;
       let reviewsImported = 0;
       performance.stage('apply');
       const reviewIssues: string[] = [];
+      const readingIssues: string[] = [];
+      let uploaded = 0;
       let stateChanged = false;
       try {
         for (const action of actions) {
           this.assertRunning();
           if (action.kind === 'conflict' || !action.path) continue;
+          const assertReadingSettings = (): void => {
+            this.assertRunning();
+            if (JSON.stringify(this.config.readingWriteback) !== JSON.stringify(settings.readingWriteback) ||
+              JSON.stringify(this.config.metadataLayout) !== JSON.stringify(settings.metadataLayout) ||
+              JSON.stringify(this.config.fields) !== JSON.stringify(settings.fields) ||
+              JSON.stringify(this.config.excludedFolders) !== JSON.stringify(settings.excludedFolders) ||
+              this.config.templatePath !== settings.templatePath || this.config.authMethod !== settings.authMethod ||
+              (personalToken !== undefined && this.secret(settings.tokenSecret) !== personalToken) ||
+              (this.state.userId !== null && this.state.userId !== library.userId) ||
+              this.config.tokenSecret !== settings.tokenSecret || this.config.oauthSecretId !== settings.oauthSecretId ||
+              this.config.oauthClientId !== settings.oauthClientId) throw new ReviewCancelled('Sync settings changed. Run sync again.');
+          };
+          assertReadingSettings();
+          const readingPlan = readingPlans.get(action.book.id);
+          const uploads = readingPlan?.changes.filter(change => change.direction === 'upload') ?? [];
+          const readingKey = `${namespace}:${action.book.id}`;
+          if (uploads.length) {
+            try {
+              if (settings.authMethod === 'oauth' && !this.hardcoverReadingAuthorized) throw new Error('Reconnect to approve library write access.');
+              if (await client.viewer() !== library.userId) throw new Error('The Hardcover account changed.');
+              const assertLocal = async (): Promise<void> => {
+                assertReadingSettings();
+                if (settings.authMethod === 'oauth' && !this.hardcoverReadingAuthorized) throw new ReviewCancelled('Library write access changed. Reconnect.');
+                const file = this.app.vault.getFileByPath(action.path);
+                if (!file || file.path !== action.path) throw new ReviewCancelled('The book note moved during sync.');
+                const note = scanBookNote(action.path, await this.app.vault.read(file));
+                assertReadingSettings();
+                if (this.app.vault.getFileByPath(action.path) !== file) throw new ReviewCancelled('The book note was replaced during sync.');
+                if (JSON.stringify(note.frontmatter) !== JSON.stringify(before.get(action.path)?.frontmatter))
+                  throw new ReviewCancelled('The book properties changed during sync.');
+              };
+              for (const sessionGroup of [false, true]) {
+                const group = uploads.filter(change => isSessionField(change.field) === sessionGroup);
+                if (!group.length) continue;
+                const target = await client.readingTarget(library.userId, action.book.id, sessionGroup);
+                if (target.entryId !== action.book.entryId || target.sessionIssue || group.some(change => {
+                  const value = isSessionField(change.field) ? target.readingSession?.[change.field] ?? null : target[change.field];
+                  return value !== change.remote || (sessionGroup && (change.session?.sessionId !== target.readingSession?.id ||
+                    change.session?.editionId !== target.readingSession?.editionId));
+                })) throw new Error('Hardcover values, reading session, or edition changed after planning. Sync again to review the conflict.');
+                await assertLocal();
+                const baselines = this.state.readingBaselines[readingKey] ??= {};
+                for (const change of group) baselines[change.field] = {
+                  path: action.path, property: change.property, entryId: target.entryId, ...change.session,
+                  value: change.remote, pending: { from: change.remote, to: change.value }
+                };
+                // Persist each group's identity and intent before its send-once mutation.
+                this.state.userId = library.userId;
+                await this.save();
+                const patch = Object.fromEntries(group.map(change => [change.field, change.value]));
+                if (sessionGroup) await client.updateSession(target, target.readingSession!, patch, assertLocal);
+                else await client.updateReading(target, patch, assertLocal);
+                for (const change of group) {
+                  baselines[change.field] = { path: action.path, property: change.property, entryId: target.entryId, ...change.session, value: change.value };
+                  const remoteBook = library.books.find(book => book.id === action.book.id)!;
+                  setReadingValue(remoteBook, change.field, change.value);
+                }
+                uploaded += group.length;
+                stateChanged = true;
+                await this.save();
+              }
+            } catch (error) {
+              readingIssues.push(`${action.path}: ${(error as Error).message}`);
+              continue; // Preserve the note and baselines until the upload is confirmed.
+            }
+          }
           const { output } = action;
           const id = String(action.book.id);
           const reviewKey = `${namespace}:${id}`;
@@ -491,12 +614,29 @@ export default class HardcoverSync extends Plugin {
             const file = this.app.vault.getAbstractFileByPath(action.path);
             if (!(file instanceof TFile)) throw new Error('A book note moved during sync. Run sync again.');
             await this.app.vault.process(file, text => {
+              assertReadingSettings();
               if (JSON.stringify(frontmatter(text)) !== JSON.stringify(before.get(action.path)?.frontmatter))
                 throw new Error('A book’s properties changed during sync. Run sync again.');
               return renderBookNote(text, output, action.remove);
             });
             updated++;
             performance.counts.updated++;
+          }
+          // Downloads establish a baseline only after the note was successfully written.
+          if (readingPlan && READING_FIELDS.some(field => settings.readingWriteback[field] === true)) {
+            const baselines = this.state.readingBaselines[readingKey] ??= {};
+            for (const field of READING_FIELDS) {
+              if (settings.readingWriteback[field] !== true) { delete baselines[field]; continue; }
+              const change = readingPlan.changes.find(change => change.field === field);
+              if (change?.direction === 'conflict') continue;
+              const property = layout.find(entry => entry.field === READING_MAPPING[field])!.name;
+              const next = { path: action.path, property, entryId: action.book.entryId!, value: action.book[field],
+                ...(isSessionField(field) ? sessionIdentity(action.book.readingSession) : {}) };
+              if (JSON.stringify(baselines[field]) !== JSON.stringify(next)) {
+                baselines[field] = next;
+                stateChanged = true;
+              }
+            }
           }
           const keys = Object.keys(output.properties);
           if (JSON.stringify(managed[id]) !== JSON.stringify(keys)) {
@@ -563,15 +703,38 @@ export default class HardcoverSync extends Plugin {
       this.state.catalogCache = library.catalogCache;
       try { await this.save(); }
       catch (error) { this.state.catalogCache = previousCache; throw error; }
-      outcome = 'success';
+      outcome = readingIssues.length ? 'failed' : 'success';
       const conflicts = actions.filter(a => a.kind === 'conflict');
-      if (conflicts.length || (!silent && (skipped.length || reviewIssues.length))) new ReportModal(this.app, 'Sync issues', [
-        ...conflicts.map(a => `${a.path}: ${a.reason}`), ...skipped, ...reviewIssues
-      ]).open();
+      const issues = [
+        ...conflicts.map(a => `${a.path}: ${a.reason}`), ...skipped, ...reviewIssues, ...readingIssues
+      ];
+      if (readingConflicts.length && !silent) {
+        this.syncModal?.close();
+        this.syncModal = new ReadingConflictsModal(this.app, readingConflicts, async (conflict, choice) => {
+          if (this.busy) throw new Error('Wait for sync to finish.');
+          const baselines = this.state.readingBaselines[conflict.key] ??= {};
+          const previous = baselines[conflict.change.field];
+          baselines[conflict.change.field] = { path: conflict.path, property: conflict.change.property, entryId: conflict.entryId,
+            value: conflict.change.remote, ...conflict.change.session, resolution: { local: conflict.change.local, remote: conflict.change.remote, choice } };
+          try { await this.save(); }
+          catch (error) {
+            if (previous) baselines[conflict.change.field] = previous;
+            else delete baselines[conflict.change.field];
+            throw error;
+          }
+        }, issues);
+        this.syncModal.open();
+      } else if (conflicts.length || (!silent && issues.length)) {
+        this.syncModal?.close();
+        this.syncModal = new ReportModal(this.app, 'Sync issues', issues);
+        this.syncModal.open();
+      } else if (!silent) this.syncModal?.close();
       const skippedCount = skipped.length ? `, ${skipped.length} with invalid YAML` : '';
       const reviewCount = settings.reviewImport === true ? `, ${reviewsImported} reviews imported${reviewIssues.length ? `, ${reviewIssues.length} review issues` : ''}` : '';
-      this.status.setText(`Hardcover: ${created} new, ${updated} updated${conflicts.length ? `, ${conflicts.length} conflicts` : ''}${skippedCount}${reviewCount}`);
-      if (!silent) new Notice(`Hardcover: ${created} created, ${updated} updated, ${conflicts.length} conflicts${skippedCount}${reviewCount}.`);
+      const readingCount = uploaded || readingConflicts.length || readingIssues.length
+        ? `, ${uploaded} fields uploaded, ${readingConflicts.length} field conflicts, ${readingIssues.length} upload issues` : '';
+      this.status.setText(`Hardcover: ${created} new, ${updated} updated${conflicts.length ? `, ${conflicts.length} conflicts` : ''}${skippedCount}${reviewCount}${readingCount}`);
+      if (!silent) new Notice(`Hardcover: ${created} created, ${updated} updated, ${conflicts.length} conflicts${skippedCount}${reviewCount}${readingCount}.`);
     } catch (error) { this.fail(error); }
     finally {
       this.busy = false;

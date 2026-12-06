@@ -3,8 +3,47 @@ import type { SyncPerformance } from './performance.ts';
 import { CatalogCache } from './catalog-cache.ts';
 import type { CatalogBook, CatalogCacheData } from './catalog-cache.ts';
 
+import type { ReadingSession } from './core.ts';
+import { readingValue, sessionWriteIssue } from './reading-sync.ts';
+import type { ReadingValue, SessionField } from './reading-sync.ts';
+
+const SESSION_SELECTION = `id user_book_id edition_id started_at finished_at finished_at_precision progress_pages
+  edition { id book_id pages reading_format_id }`;
+const SESSION_QUERIES = `user_book_reads(order_by: {id: desc}, limit: 1) { ${SESSION_SELECTION} }
+  open_reads: user_book_reads(where: {started_at: {_is_null: false}, finished_at: {_is_null: true}}, order_by: {id: desc}, limit: 2) { ${SESSION_SELECTION} }`;
+
+function parseReadingSession(value: unknown, entryId: number, bookId: number): ReadingSession {
+  const row = record(value);
+  if (integer(row.user_book_id) !== entryId) throw new Error('Hardcover returned a reading session for another library entry.');
+  const editionId = row.edition_id === null ? null : integer(row.edition_id);
+  const edition = row.edition === null ? null : record(row.edition);
+  if (edition && (integer(edition.id) !== editionId || integer(edition.book_id) !== bookId)) throw new Error('The reading session edition does not match this book.');
+  if (editionId === null && edition) throw new Error('Hardcover returned an inconsistent session edition.');
+  const started = date(row.started_at), finished = date(row.finished_at);
+  readingValue('started', started); readingValue('finished', finished);
+  const progressPages = numberOrNull(row.progress_pages, Number.MAX_SAFE_INTEGER);
+  readingValue('progressPages', progressPages);
+  return { id: integer(row.id), entryId, editionId, started, finished, progressPages,
+    pages: edition ? optionalInt(edition.pages) : null, format: edition ? optionalInt(edition.reading_format_id) : null,
+    finishedPrecision: optionalInt(row.finished_at_precision) };
+}
+
+// @lat: [[lat.md/sync#Reading integration#Reading session selection]]
+function readingSessionData(row: Record<string, unknown>): { readingSession?: ReadingSession; sessionIssue?: string } {
+  const entryId = integer(row.id), bookId = integer(row.book_id);
+  const open = array(row.open_reads).map(value => parseReadingSession(value, entryId, bookId));
+  if (open.some(session => !session.started || session.finished)) throw new Error('Hardcover returned an inconsistent open reading session.');
+  const latest = array(row.user_book_reads).map(value => parseReadingSession(value, entryId, bookId));
+  if (open.length > 1) return { sessionIssue: 'Multiple open reading sessions exist. Resolve them in Hardcover before syncing session fields.' };
+  return { readingSession: open[0] ?? latest[0] };
+}
+
 export interface HttpResponse { status: number; json: unknown; headers?: Record<string, string> }
 export type Http = (request: { url: string; method: string; headers: Record<string, string>; body?: string }) => Promise<HttpResponse>;
+export interface ReadingTarget {
+  entryId: number; bookId: number; userId: number; rating: number | null; status: number;
+  readingSession?: ReadingSession; sessionIssue?: string;
+}
 export interface ReviewTarget {
   entryId: number;
   bookId: number;
@@ -186,7 +225,7 @@ export class HardcoverClient {
     if (body.errors !== undefined || body.error !== undefined) throw new Error('Hardcover rejected the query. Check token read permissions and current API schema.');
     return record(body.data);
   }
-  private async request(token: string, body: string, beforeSend?: () => void): Promise<HttpResponse> {
+  private async request(token: string, body: string, beforeSend?: () => void | Promise<void>): Promise<HttpResponse> {
     const delay = 1100 - (Date.now() - this.lastRequest);
     if (delay > 0) {
       if (this.performance) await this.performance.pace(() => this.pause(delay));
@@ -195,7 +234,7 @@ export class HardcoverClient {
     this.lastRequest = Date.now();
     const bearer = token.trim().replace(/^Bearer\s+/i, '');
     if (!bearer || /[\r\n]/.test(bearer)) throw new Error('Select a valid Hardcover API secret in settings.');
-    beforeSend?.();
+    await beforeSend?.();
     const send = () => this.http({
       url: 'https://api.hardcover.app/v1/graphql', method: 'POST',
       headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' }, body
@@ -208,6 +247,91 @@ export class HardcoverClient {
     if (me.length !== 1) throw new Error('Hardcover did not identify exactly one signed-in user.');
     return integer(record(me[0]).id);
   }
+  async readingTarget(userId: number, bookId: number, sessions = false): Promise<ReadingTarget> {
+    const data = await this.query(`query ReadingTarget($user: Int!, $book: Int!) {
+      user_books(where: {user_id: {_eq: $user}, book_id: {_eq: $book}}, limit: 2) {
+        id user_id book_id status_id rating
+        ${sessions ? SESSION_QUERIES : ''}
+      }
+    }`, { user: userId, book: bookId });
+    const rows = array(data.user_books);
+    if (rows.length !== 1) throw new Error('Exactly one Hardcover library entry must match this book.');
+    const row = record(rows[0]);
+    if (integer(row.user_id) !== userId || integer(row.book_id) !== bookId) throw new Error('The Hardcover account or library entry changed.');
+    return { entryId: integer(row.id), userId, bookId, status: integer(row.status_id), rating: numberOrNull(row.rating, 5),
+      ...(sessions ? readingSessionData(row) : {}) };
+  }
+
+  // @lat: [[lat.md/sync#Reading integration#Reading session writes]]
+  async updateSession(target: ReadingTarget, session: ReadingSession, changes: Partial<Record<SessionField, ReadingValue>>,
+    beforeSend: () => void | Promise<void>): Promise<ReadingSession> {
+    if (session.entryId !== target.entryId) throw new Error('Reading session does not match the library entry.');
+    const object: Record<string, ReadingValue> = {};
+    const wire = { progressPages: 'progress_pages', started: 'started_at', finished: 'finished_at' } as const;
+    for (const field of Object.keys(wire) as SessionField[]) if (Object.hasOwn(changes, field)) {
+      const value = changes[field];
+      readingValue(field, value);
+      object[wire[field]] = value!;
+      if (field === 'finished') object.finished_at_precision = value === null ? 0 : 1;
+    }
+    const issue = sessionWriteIssue(session, changes);
+    if (issue) throw new Error(issue);
+    if (!Object.keys(object).length) return session;
+    const token = typeof this.token === 'string' ? this.token : await this.token();
+    const query = `mutation UpdateReadingSession($id: Int!, $object: DatesReadInput!) {
+      update_user_book_read(id: $id, object: $object) { id error user_book_read { ${SESSION_SELECTION} } }
+    }`;
+    const uncertain = new Error('Reading session upload could not be confirmed. Sync again to check Hardcover before choosing whether to retry.');
+    let response: HttpResponse;
+    try { response = await this.request(token, JSON.stringify({ query, variables: { id: session.id, object } }), beforeSend); }
+    catch (error) { if (error instanceof ReviewCancelled) throw error; throw uncertain; }
+    if (response.status === 401 || response.status === 403) throw new Error('Hardcover denied library write access. Reconnect with write:library permission.');
+    const body = jsonObject(response.json), result = jsonObject(jsonObject(body?.data)?.update_user_book_read);
+    if (response.status !== 200 || body?.errors !== undefined || body?.error !== undefined || result?.error || result?.id !== session.id) throw uncertain;
+    let saved: ReadingSession;
+    try { saved = parseReadingSession(result?.user_book_read, target.entryId, target.bookId); }
+    catch { throw uncertain; }
+    if (saved.id !== session.id || saved.editionId !== session.editionId ||
+      (Object.hasOwn(changes, 'finished') && saved.finishedPrecision !== (changes.finished === null ? 0 : 1)) ||
+      (Object.keys(wire) as SessionField[]).some(field => Object.hasOwn(changes, field) && saved[field] !== changes[field])) throw uncertain;
+    return saved;
+  }
+
+  // @lat: [[lat.md/sync#Reading integration#Reading field writes]]
+  async updateReading(target: ReadingTarget, changes: { rating?: number | null; status?: number },
+    beforeSend: () => void | Promise<void>): Promise<void> {
+    const object: Record<string, number | null> = {};
+    if (Object.hasOwn(changes, 'rating')) {
+      if (changes.rating !== null && (typeof changes.rating !== 'number' || !Number.isFinite(changes.rating) || changes.rating < 0 || changes.rating > 5))
+        throw new Error('Invalid rating.');
+      object.rating = changes.rating ?? null;
+    }
+    if (Object.hasOwn(changes, 'status')) {
+      if (!Number.isInteger(changes.status) || ![1, 2, 3, 4, 5, 6].includes(changes.status ?? 0)) throw new Error('Invalid status.');
+      object.status_id = changes.status as number;
+    }
+    if (!Object.keys(object).length) return;
+    const token = typeof this.token === 'string' ? this.token : await this.token();
+    const query = `mutation UpdateReading($id: Int!, $object: UserBookUpdateInput!) {
+      update_user_book(id: $id, object: $object) { id error user_book { id user_id book_id status_id rating } }
+    }`;
+    const uncertain = new Error('Reading upload could not be confirmed. Sync again to check Hardcover; unresolved uploads require a conflict choice.');
+    let response: HttpResponse;
+    // Send once. A lost response must never cause a blind mutation retry.
+    try { response = await this.request(token, JSON.stringify({ query, variables: { id: target.entryId, object } }), beforeSend); }
+    catch (error) { if (error instanceof ReviewCancelled) throw error; throw uncertain; }
+    if (response.status === 401 || response.status === 403) throw new Error('Hardcover denied library write access. Reconnect with write:library permission.');
+    const body = jsonObject(response.json), result = jsonObject(jsonObject(body?.data)?.update_user_book);
+    const entry = jsonObject(result?.user_book);
+    let confirmedRating: number | null | undefined;
+    try { if (entry && Object.hasOwn(changes, 'rating')) confirmedRating = numberOrNull(entry.rating, 5); }
+    catch { throw uncertain; }
+    if (response.status !== 200 || body?.errors !== undefined || body?.error !== undefined || result?.error ||
+      result?.id !== target.entryId || entry?.id !== target.entryId || entry.user_id !== target.userId || entry.book_id !== target.bookId ||
+      (Object.hasOwn(changes, 'rating') && confirmedRating !== changes.rating) ||
+      (Object.hasOwn(changes, 'status') && entry.status_id !== changes.status)) throw uncertain;
+  }
+
   async reviewTarget(userId: number, draft: { bookId?: number; slug?: string }): Promise<ReviewTarget> {
     const bookFilter = draft.bookId !== undefined ? { book_id: { _eq: draft.bookId } }
       : { book: { slug: { _eq: draft.slug } } };
@@ -272,14 +396,14 @@ export class HardcoverClient {
       this.performance?.stage('library');
       const data = await this.query(`query Library($user: Int!, $after: Int!) {
         user_books(where: {user_id: {_eq: $user}, id: {_gt: $after}}, order_by: {id: asc}, limit: 100) {
-          id book_id status_id rating starred date_added first_started_reading_date last_read_date
+          id book_id status_id rating starred date_added
           edition_id
           edition {
             id book_id title subtitle pages release_date release_year cached_image
             contributions { author { name } }
           }
           ${convertReviewHtml ? 'has_review review_markdown review_raw review review_slate' : ''}
-          user_book_reads(order_by: {id: desc}, limit: 1) { progress_pages }
+          ${SESSION_QUERIES}
         }
       }`, { user: userId, after });
       const rows = array(data.user_books).map(record); if (!rows.length) return { userId, books, catalogCache: cache.snapshot() };
@@ -322,12 +446,14 @@ export class HardcoverClient {
           (row.review_markdown !== null && typeof row.review_markdown !== 'string'))) {
           throw new Error('Hardcover returned incomplete review data. No notes were changed.');
         }
-        const reads = array(row.user_book_reads);
-        books.push({ ...applyEdition(book, row),
+        const sessionData = readingSessionData(row);
+        const session = sessionData.readingSession;
+        books.push({ ...applyEdition(book, row), entryId: rowId,
+          ...sessionData,
           status: integer(row.status_id), rating: numberOrNull(row.rating, 5), starred: row.starred,
           dateAdded: date(row.date_added ?? null),
-          started: date(row.first_started_reading_date), finished: date(row.last_read_date),
-          progressPages: reads.length ? numberOrNull(record(reads[0]).progress_pages, Number.MAX_SAFE_INTEGER) : null,
+          started: session?.started ?? null, finished: session?.finished ?? null,
+          progressPages: session?.progressPages ?? null,
           ...(convertReviewHtml && { review: { markdown: importedReviewMarkdown(row, convertReviewHtml), hasReview: row.has_review === true } })
         });
         if (this.performance) this.performance.counts.books++;

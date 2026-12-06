@@ -1,6 +1,6 @@
 # Community submission assessment
 
-Version 0.6.1 hides Starred from the metadata mapping list and settings search while preserving saved mappings. It retains the complete preview totals and expandable samples introduced in 0.6.0, selected-edition metadata, configurable review headings, catalog caching, local performance reports, searchable settings, and GitHub build attestations.
+Version 0.7.0 adds optional bidirectional reading records, session-bound progress and dates, paired reread dates, conflict choices and complete book/field preview totals. It retains review import and publishing, selected-edition metadata, catalog caching, searchable settings and GitHub build attestations.
 
 ## Submission details
 
@@ -11,11 +11,11 @@ Version 0.6.1 hides Starred from the metadata mapping list and settings search w
 | Plugin ID | `hardcover-sync` |
 | Name | Hardcover Sync |
 | Description | Sync reading lists, ratings, and progress from Hardcover. |
-| Version | `0.6.1` |
+| Version | `0.7.0` |
 | Minimum Obsidian version | `1.11.5` |
 | Platforms | Desktop and mobile |
 | License | MIT |
-| Release | [0.6.1](https://github.com/jmiba/hardcover-sync/releases/tag/0.6.1) |
+| Release | [0.7.0](https://github.com/jmiba/hardcover-sync/releases/tag/0.7.0) |
 | Icon available in repository | `assets/hardcover-sync-icon.png` |
 | Support | [GitHub issues](https://github.com/jmiba/hardcover-sync/issues) |
 
@@ -25,17 +25,17 @@ The directory reads the ID, name, description, version, and platform flag from t
 
 Bring your Hardcover library into Obsidian. Create and update book notes with reading status, ratings, dates, progress, covers, descriptions, and genres. Keep your personal writing alongside the imported information, use the built-in layout, or choose your own Markdown or Templater template.
 
-Hardcover supplies reading records. Optionally import your reviews or publish a previewed review from a linked book note. A Hardcover account and Obsidian 1.11.5 or later are required. Browser sign-in uses read-only access by default; enabling review publishing requires the additional write scopes. A personal API token is also supported.
+Hardcover supplies reading records. Optionally sync rating, status, page progress and reading dates back to Hardcover, import your reviews, or publish a previewed review from a linked book note. A Hardcover account and Obsidian 1.11.5 or later are required. Browser sign-in uses read-only access by default; sync-back needs library write consent and review publishing additionally needs review write consent. A personal API token is also supported.
 
 ## Prepared
 
 - Public source repository, MIT license, and user-oriented README covering Community and manual installation, connection, sync, customization, troubleshooting, and privacy.
 - Manifest ID `hardcover-sync`, name `Hardcover Sync`, description, author, minimum app version, and mobile flag.
 - Matching package, lockfile, manifest, and release tag versions; release assets `main.js`, `manifest.json`, and `styles.css`.
-- Read-only Hardcover OAuth scopes with PKCE by default, with opt-in review publishing requesting write scopes; credentials in Obsidian SecretStorage. A personal token remains available as an alternative.
+- Read-only Hardcover OAuth scopes with PKCE by default, with optional reading sync-back and review publishing requesting their required write scopes; credentials in Obsidian SecretStorage. A personal token remains available as an alternative.
 - README disclosure of the Hardcover account requirement, network requests, review publishing, external covers, vault and catalog-cache storage, local note scanning, and optional sign-in link and performance-report copying. No client telemetry or automatic plugin updating.
 - Runtime uses Obsidian and browser APIs rather than Node/Electron. The SecretStorage APIs used are available before the declared minimum Obsidian version.
-- Local validation runs ESLint, 69 automated tests, TypeScript compilation, production build, release packaging checks, and Lat graph validation.
+- Local validation runs ESLint, 108 automated tests, TypeScript compilation, production build, release packaging checks, and Lat graph validation.
 - Settings support Obsidian's search API on 1.13 and later, with a shared fallback for older supported versions. Lint reports no warnings.
 - A tag-based GitHub Actions workflow builds and attests all three release assets, verifies uploaded checksums, and publishes the release.
 
@@ -107,6 +107,12 @@ Version 0.6.1 hides Starred from the metadata mapping list and settings search o
 Local validation passes all 69 tests, lint, TypeScript compilation, production build, release packaging checks, and Lat validation. Settings tests verify absence from both hosts and search definitions, retention of saved custom names and placements, and no settings saves caused by rendering or refreshing the screens. The recorded live checks above remain scoped to their tested versions; Android-specific verification remains unrecorded.
 
 - [ ] Inspect the Community directory scorecard for 0.6.1 after it picks up this release; earlier scorecard results do not establish this version's outcome.
+
+## 0.7.0 validation
+
+Version 0.7.0 adds one opt-in control for rating, status, page progress and start/finish date write-back during manual sync and polling, per-field baseline comparison, conflict choices, and read-only preview. Browser connections need library write consent; review write permission remains separate. See [the release notes](releases/0.7.0.md).
+
+Local validation passes 108 tests, lint, compilation, build, release packaging checks and Lat validation. Tests cover lost responses, pending intentions across saved-state reloads, changed inputs, narrower OAuth scopes, partial apply failures, conflict-dialog interaction and local edits after a one-time conflict choice. Session tests additionally cover rereads, edition changes, paired session dates in all sync modes, null clearing, invalid input, missing/ambiguous sessions and uncertain writes. Live-account session write-back, completion/status side effects, and desktop/mobile conflict-dialog acceptance remain unverified. These automated results do not establish live acceptance. Verify those workflows against a test account and recheck the directory scorecard for 0.7.0.
 
 ## Submission route
 

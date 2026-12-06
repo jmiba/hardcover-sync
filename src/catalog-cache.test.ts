@@ -5,9 +5,13 @@ import type { CatalogCacheData } from './catalog-cache.ts';
 import { HardcoverClient } from './api.ts';
 import { TEST_BOOKS } from './test-fixtures.ts';
 
+function readRow(entryId: number, started_at: string | null = '2026-01-02', finished_at: string | null = '2026-01-03') {
+  return { id: entryId + 90, user_book_id: entryId, edition_id: null, edition: null,
+    started_at, finished_at, finished_at_precision: 1, progress_pages: 100 };
+}
 const rows = [20, 21, 22].map((id, i) => ({ id: i + 10, book_id: id, edition_id: null, edition: null, status_id: 3, rating: 4, starred: true,
   date_added: '2026-01-01', first_started_reading_date: '2026-01-02', last_read_date: '2026-01-03',
-  user_book_reads: [{ progress_pages: 100 }], has_review: true, review_markdown: 'Original review' }));
+  open_reads: [], user_book_reads: [readRow(i + 10)], has_review: true, review_markdown: 'Original review' }));
 const catalog = rows.map(row => ({ id: row.book_id, title: `Title ${row.book_id}`, slug: `book-${row.book_id}`,
   contributions: [{ author: { name: 'Author' } }], pages: 200, description: 'Original description' }));
 
@@ -83,7 +87,7 @@ void test('personal records and reviews stay fresh while catalog corrections req
   const cold = await library();
   const changedRows = [{ ...rows[0], status_id: 2, rating: null as unknown as number, starred: false,
     date_added: null as unknown as string, first_started_reading_date: null as unknown as string,
-    last_read_date: null as unknown as string, user_book_reads: [{ progress_pages: 12 }], review_markdown: 'New review' }];
+    last_read_date: null as unknown as string, user_book_reads: [{ ...rows[0].user_book_reads[0], started_at: null, finished_at: null, progress_pages: 12 }], review_markdown: 'New review' }];
   const corrected = [{ ...catalog[0], title: 'Corrected title', description: 'Corrected description' }];
   const cached = await library(cold.catalogCache, { entries: changedRows, catalog: corrected });
   assert.equal(cached.books[0].title, catalog[0].title);

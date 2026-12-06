@@ -4,7 +4,7 @@ import { HardcoverClient } from './api.ts';
 import type { Http } from './api.ts';
 import { DEFAULT_FIELDS, bookProperties, planSync } from './core.ts';
 
-const row = { id: 10, book_id: 20, edition_id: null, edition: null, status_id: 3, rating: '4.5', starred: true, date_added: '2026-10-01', first_started_reading_date: null, last_read_date: '2026-11-20', user_book_reads: [{ progress_pages: 100 }] };
+const row = { id: 10, book_id: 20, edition_id: null, edition: null, status_id: 3, rating: '4.5', starred: true, date_added: '2026-10-01', first_started_reading_date: null, last_read_date: '2026-11-20', open_reads: [], user_book_reads: [{ id: 100, user_book_id: 10, edition_id: null, edition: null, started_at: null, finished_at: '2026-11-20', finished_at_precision: 1, progress_pages: 100 }] };
 const catalog = { id: 20, title: 'Physical or digital', slug: 'physical-or-digital', contributions: [{ author: { name: 'Example' } }] };
 
 const editionBook = { ...catalog, subtitle: 'Book subtitle', description: 'Book description', pages: 400,
@@ -143,7 +143,8 @@ void test('legacy review fields restore import when Hardcover has no Markdown', 
     { review_markdown: null, review_raw: '{"unexpected":true}', review: 'Readable fallback' },
     { review_markdown: null, review_slate: [] }
   ];
-  const rows = legacy.map((review, i) => ({ ...row, id: 10 + i, book_id: 20 + i, has_review: true, ...review }));
+  const rows = legacy.map((review, i) => ({ ...row, id: 10 + i, book_id: 20 + i,
+    user_book_reads: row.user_book_reads.map(read => ({ ...read, user_book_id: 10 + i })), has_review: true, ...review }));
   const responses = [{ me: [{ id: 7 }] }, { user_books: rows },
     { books: rows.map(entry => ({ ...catalog, id: entry.book_id })) }, { user_books: [] }];
   const client = new HardcoverClient(async request => {
@@ -185,7 +186,7 @@ void test('catalog metadata updates linked notes and genres use only Hardcoverâ€
     }
   };
   const responses = [
-    { me: [{ id: 7 }] }, { user_books: [row, { ...row, id: 11, book_id: 21, date_added: null }] },
+    { me: [{ id: 7 }] }, { user_books: [row, { ...row, id: 11, book_id: 21, user_book_reads: row.user_book_reads.map(read => ({ ...read, user_book_id: 11 })), date_added: null }] },
     { books: [enriched, { ...catalog, id: 21, slug: 'other', cached_image: { url: 'javascript:alert(1)' }, cached_tags: {} }] },
     { user_books: [] }
   ];

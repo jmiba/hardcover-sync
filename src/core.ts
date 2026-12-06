@@ -2,12 +2,20 @@ export const STATUSES: Record<number, string> = {
   1: 'to-read', 2: 'currently-reading', 3: 'read', 4: 'paused', 5: 'did-not-finish', 6: 'ignored'
 };
 export interface Book {
+  entryId?: number;
   id: number; title: string; slug: string; authors: string[];
   status: number; rating: number | null; starred: boolean;
   dateAdded: string | null;
   started: string | null; finished: string | null; progressPages: number | null;
   catalog: BookCatalog;
   review?: { markdown: string | null; hasReview: boolean };
+  readingSession?: ReadingSession;
+  sessionIssue?: string;
+}
+export interface ReadingSession {
+  id: number; entryId: number; editionId: number | null;
+  started: string | null; finished: string | null; progressPages: number | null;
+  pages: number | null; format: number | null; finishedPrecision: number | null;
 }
 export interface BookCatalog {
   subtitle: string | null;

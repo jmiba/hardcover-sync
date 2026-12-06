@@ -24,11 +24,69 @@ YAML names can be customized. Saved managed names allow later renaming or remova
 
 ## Sync preview
 
-[[src/sync-preview.ts#SyncPreviewModal]] shows complete book metadata totals and bounded samples so the full library plan can be reviewed without a long initial list.
+[[src/sync-preview.ts#SyncPreviewModal]] shows complete book totals for metadata and reading fields, plus bounded samples of the full library plan.
 
-Creates, updates, unchanged records, and conflicts are counted before display limits. Conflicts appear first with their paths and reasons. Each nonempty group shows up to five entries and a native disclosure loads all remaining entries once when expanded. Review changes and issues, and skipped invalid YAML notes, use separate groups; review imports are excluded from metadata totals and can affect otherwise unchanged notes.
+Each book contributes once to creates, updates, unchanged or conflicts, before display limits. Note-level and reading-field conflicts count their union of books, taking precedence over updates or unchanged; upload-only books count as updates. Books with field conflicts can still have other valid changes. A separate reading-field summary counts uploads, downloads and conflicting fields, with the number of books affected by those field conflicts.
+
+Structured directions from the complete reading plans supply these totals without parsing display text. Conflicts appear first with their paths and reasons. Each nonempty group shows five entries and a disclosure loads all remaining entries once. Review changes and issues, and skipped invalid YAML notes, use separate groups; reviews remain excluded from book totals and can affect otherwise unchanged notes.
 
 [[src/main.ts#HardcoverSync#sync]] supplies the complete plan, destination and identity property names. Preview validates the reading-list destination and shows its refresh separately, while leaving notes, account binding, managed keys, review baselines, and persisted catalog cache untouched. Expanding groups performs no vault or network operations.
+
+## Bidirectional reading fields
+
+[[src/reading-sync.ts#planReadingSync]] reconciles rating, status, page progress, start date and finish date against confirmed shared values when sync-back is enabled.
+
+Sync-back defaults off. Enabled fields read their mapped YAML property; managed body displays follow it. [[src/reading-sync.ts#readingValue]] validates numeric ratings, canonical statuses, whole page counts and actual calendar dates. Explicit null clears a nullable value; removing a previously baselined property, invalid values, or non-YAML placement blocks the note without overwriting it.
+
+Baselines bind account, library entry, note path, and property name. Local-only edits upload, remote-only edits download, and equal values establish agreement. Divergent edits and initial mismatches retain local values and become field conflicts while other valid fields continue. [[src/reading-modal.ts#ReadingConflictsModal]] records a local or remote choice for the next sync; the planner accepts it only while both values and identity still match. Manual sync opens the dialog; polling reports counts without opening field-conflict dialogs.
+
+[[src/main.ts#HardcoverSync#setReadingWriteback]] clears baselines for a field whose write-back selection changes. Note recreation imports current remote values and establishes fresh baselines after creation. Preview renders planned directions and values without saving choices, baselines, upload intentions, or note changes. Reviews retain their separate publishing workflow.
+
+All reading dates and progress come from the same selected session, in both import-only and bidirectional modes. Conflict choices apply once; subsequent edits use normal baseline comparison.
+
+## Sync-back control
+
+[[src/main.ts#HardcoverSync#setSyncBack]] enables or disables write-back for all five reading fields through one settings toggle.
+
+[[src/settings.ts#HardcoverSettings#rows]] exposes Sync back to Hardcover on both supported settings hosts. It defaults off. Existing partial per-field selections remain active without expansion until the switch changes; the description identifies that saved subset and explains how to enable all fields. Changing the switch sets all five selections together and clears baselines only for selections that changed. Review publishing remains separate.
+
+## Reading session selection
+
+[[src/api.ts#readingSessionData]] chooses the single started, unfinished session, otherwise the most recent session, for every library import.
+
+The library query always fetches the latest session and up to two open sessions without relying on library-selected edition metadata or cached catalog fields. Both dates and progress use that one session even with sync-back off. Missing session dates stay null; book-level first-started and last-read aggregates are never used as fallbacks. Multiple open sessions block note application in either mode. Session ownership, edition-to-book identity, calendar dates and progress types are validated before planning. No sessions are automatically created or selected from older history.
+
+Enabled session fields read their session-specific value, including null when no session exists. Existing differences on opt-in require reconciliation. Baselines and choices include the session ID and its own edition ID. A changed session or edition imports remote values only when the old local value was untouched; pending edits require a fresh choice that explicitly targets the displayed session. With no session, only accepting the remote value is available for divergent fields.
+
+[[src/reading-sync.ts#sessionWriteIssue]] rejects reversed dates, progress without an open session, audio or unknown page formats, and progress beyond a known edition page count. Progress can accompany an explicit start or finish-date clearing on the same session. Dates on the most recent completed session may be corrected or cleared explicitly. The conflict dialog shows session identity and dates and disables unsupported local choices.
+
+## Reading session writes
+
+[[src/api.ts#HardcoverClient#updateSession]] updates selected page-progress and date properties on one verified session with a single mutation attempt.
+
+Uploads use the existing library write permission. Date edits use local YYYY-MM-DD values without timezone conversion; explicit finish dates set day precision and clearing sets unknown precision. No edition, status or journal fields are sent with session edits. Hardcover may generate journal entries or completion status as a side effect; later sync imports its resulting status normally.
+
+[[src/main.ts#HardcoverSync#sync]] sends book-level and session-level upload groups separately, checking the account, values, session and edition again before each group. A preceding status mutation that changes the session or edited remote value defers the session group and retains local edits for reconciliation. Each group's intent and confirmation are persisted separately so partial success never requires replaying an already confirmed group.
+
+Preview lists each field's direction, values and selected session without writing notes, remote records, baselines, or pending intentions. Session mutations use the same failed/uncertain upload protection as rating and status. Atomic remote compare-and-set is unavailable, so remote edits in the final read/write interval remain possible.
+
+## Conflict dialog lifecycle
+
+[[src/reading-modal.ts#ReadingConflictsModal#onOpen]] shows save progress and closes the dialog after its last conflict choice is saved successfully.
+
+Both buttons for a row are disabled while saving and remain disabled after success. Failed saves restore both buttons for retry. A Close button dismisses unresolved choices; late save completions do not revive or update dismissed dialogs. Choices still apply only on the next sync.
+
+[[src/main.ts#HardcoverSync#sync]] combines other sync issues into the conflict dialog and replaces its previous sync result dialog before opening another. The conflict list scrolls separately so the Close button remains accessible. Plugin unload closes the active sync dialog.
+
+## Reading field writes
+
+[[src/api.ts#HardcoverClient#updateReading]] sends only the selected rating and status properties, verifies the returned account, entry and values, and never retries a mutation automatically.
+
+[[src/main.ts#HardcoverSync#sync]] checks the current account and re-fetches the target entry before upload, then checks credentials, permissions, settings, note identity and properties immediately before sending. Hardcover exposes a read followed by a write; a concurrent remote edit between them cannot be prevented atomically.
+
+The account binding and pending intent are persisted before sending. Confirmed uploads advance their baselines; downloads advance only after note application. Failed or uncertain uploads skip note application and remain pending. A later sync accepts the intended remote value as confirmation; otherwise it requires a conflict choice before retrying. Partial successes survive later failures. The dashboard uses confirmed remote values, including successful uploads.
+
+[[src/oauth.ts#HardcoverOAuth#begin]] adds library write access when any reading field is enabled, requesting review write access only for review publishing. Existing read-only connections must reconnect. Personal tokens require the same library permission. Plugin data holds field baselines, session identities, conflict choices and pending intentions without credentials.
 
 ## Field placeholders
 

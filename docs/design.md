@@ -1,6 +1,6 @@
 # Integration decisions and remaining work
 
-Hardcover is the integrator for all reading, including physical books. Obsidian consumes its records. Kindle is one optional input, never the authority for the whole library.
+Hardcover is the integrator for all reading, including physical books. Obsidian imports its records and can optionally write back personal rating, status, page progress, and reading date changes. Kindle is one optional input, never the authority for the whole library.
 
 The user chose matching existing notes by Hardcover book ID or URL and creating missing notes in a configurable folder. Highlight importing is outside the plugin’s current scope.
 
@@ -69,5 +69,5 @@ Before a public release, verify OAuth consent and publication with a test accoun
 
 ### Possible follow-ups
 
-- **Personal reading records.** Consider explicit updates to status, rating, dates, and progress. Selecting an existing edition for a reading session belongs here. Target the specific session and verify which edition belongs to it, especially for rereads. [Hardcover SDK design](https://github.com/hardcoverapp/hardcover-sdk/blob/main/spec/03-sdk-design.md)
+- **Personal reading records.** Rating, status, page progress and start/finish dates support bidirectional sync through one opt-in control with baseline comparison and explicit conflict choices. Session fields bind the selected reading session and its own edition. Selecting another edition, percentages and audiobook-time write-back remain possible extensions. [Hardcover SDK design](https://github.com/hardcoverapp/hardcover-sdk/blob/main/spec/03-sdk-design.md)
 - **Shared catalog edits.** Defer adding or correcting shared book and edition records. Titles, descriptions, ISBNs, and publisher data affect other readers and use separate catalog scopes with role restrictions. If pursued, design a separate submission workflow. [Hardcover capability map](https://github.com/hardcoverapp/hardcover-docs/blob/main/capabilities.json)
