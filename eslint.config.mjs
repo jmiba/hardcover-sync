@@ -13,5 +13,11 @@ export default defineConfig([
         projectService: { allowDefaultProject: ['eslint.config.mjs', 'src/settings.test.mjs', 'src/sync-performance.test.mjs'] }
       }
     }
+  },
+  {
+    files: ['src/reading-modal.ts'],
+    rules: {
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: true }]
+    }
   }
 ]);

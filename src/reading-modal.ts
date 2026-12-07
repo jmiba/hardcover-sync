@@ -36,7 +36,7 @@ export class ReadingConflictsModal extends Modal {
           button.setButtonText(label).setDisabled(choice === 'local' && change.canKeepLocal === false).onClick(async () => {
             if (chosen || generation !== this.generation || (choice === 'local' && change.canKeepLocal === false)) return;
             chosen = true;
-            buttons.forEach(control => control.setDisabled(true));
+            buttons.forEach((control): void => { control.setDisabled(true); });
             row.setDesc('Saving your choice…');
             try {
               await this.choose(conflict, choice);
@@ -50,7 +50,7 @@ export class ReadingConflictsModal extends Modal {
             } catch (error) {
               if (generation !== this.generation) return;
               chosen = false;
-              buttons.forEach((control, index) => control.setDisabled(index === 0 && change.canKeepLocal === false));
+              buttons.forEach((control, index): void => { control.setDisabled(index === 0 && change.canKeepLocal === false); });
               row.setDesc(description);
               status.setText(error instanceof Error ? error.message : 'Could not save this conflict choice. Please try again.');
               new Notice('Could not save this conflict choice. Please try again.');

@@ -1,6 +1,6 @@
 # Community submission assessment
 
-Version 0.7.0 adds optional bidirectional reading records, session-bound progress and dates, paired reread dates, conflict choices and complete book/field preview totals. It retains review import and publishing, selected-edition metadata, catalog caching, searchable settings and GitHub build attestations.
+Version 0.7.1 fixes the conflict-dialog source-review warnings by making button-state iteration callbacks explicitly return void. It retains the bidirectional reading records, paired session dates, conflict handling and complete preview totals introduced in 0.7.0.
 
 ## Submission details
 
@@ -11,11 +11,11 @@ Version 0.7.0 adds optional bidirectional reading records, session-bound progres
 | Plugin ID | `hardcover-sync` |
 | Name | Hardcover Sync |
 | Description | Sync reading lists, ratings, and progress from Hardcover. |
-| Version | `0.7.0` |
+| Version | `0.7.1` |
 | Minimum Obsidian version | `1.11.5` |
 | Platforms | Desktop and mobile |
 | License | MIT |
-| Release | [0.7.0](https://github.com/jmiba/hardcover-sync/releases/tag/0.7.0) |
+| Release | [0.7.1](https://github.com/jmiba/hardcover-sync/releases/tag/0.7.1) |
 | Icon available in repository | `assets/hardcover-sync-icon.png` |
 | Support | [GitHub issues](https://github.com/jmiba/hardcover-sync/issues) |
 
@@ -113,6 +113,12 @@ Local validation passes all 69 tests, lint, TypeScript compilation, production b
 Version 0.7.0 adds one opt-in control for rating, status, page progress and start/finish date write-back during manual sync and polling, per-field baseline comparison, conflict choices, and read-only preview. Browser connections need library write consent; review write permission remains separate. See [the release notes](releases/0.7.0.md).
 
 Local validation passes 108 tests, lint, compilation, build, release packaging checks and Lat validation. Tests cover lost responses, pending intentions across saved-state reloads, changed inputs, narrower OAuth scopes, partial apply failures, conflict-dialog interaction and local edits after a one-time conflict choice. Session tests additionally cover rereads, edition changes, paired session dates in all sync modes, null clearing, invalid input, missing/ambiguous sessions and uncertain writes. Live-account session write-back, completion/status side effects, and desktop/mobile conflict-dialog acceptance remain unverified. These automated results do not establish live acceptance. Verify those workflows against a test account and recheck the directory scorecard for 0.7.0.
+
+## 0.7.1 validation
+
+The two reported conflict-dialog callback warnings are reproducible with strict promise-return checking. Both button-state iteration callbacks now explicitly return void, and the file-specific ESLint override enforces that check during ordinary lint. The existing save, failure recovery and closing behavior is covered by the 108 automated tests. See [the patch release notes](releases/0.7.1.md).
+
+Local validation passes all 108 tests, lint, TypeScript compilation, production build, packaging checks and Lat validation. Inspect the Community directory source review for 0.7.1 once it updates; local lint success does not establish the external scanner result. The live-account verification limits recorded for 0.7.0 still apply.
 
 ## Submission route
 

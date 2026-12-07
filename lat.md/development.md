@@ -130,6 +130,8 @@ A Keep Hardcover choice is consumed by its successful download; later local rati
 
 Delayed saves verify opposite choices cannot be submitted concurrently and late completions leave dismissed dialogs closed. Combined reports show other issues without stacking a second modal. Choosing values does not publish to Hardcover.
 
+[[eslint.config.mjs]] enables strict promise-return checks for void callbacks in the conflict dialog. Button-state iteration callbacks explicitly return void, avoiding promise-like chainable component returns while retaining async choice-save handling.
+
 ### Reading session planning tests
 
 [[src/reading-sync.test.ts]] validates session field inputs and prevents invalid page counts, calendar dates, reversed date ranges and progress beyond the session edition's total.
